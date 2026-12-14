@@ -1,0 +1,36 @@
+// @vitest-environment node
+import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+
+import { expect, it } from "vitest";
+
+it("keeps the existing child, membership and change cursor when upgrading", () => {
+  const db = new DatabaseSync(":memory:");
+  const migrate = (file: string) => db.exec(readFileSync("migrations/" + file + ".sql", "utf8"));
+  try {
+    migrate("0001_initial");
+    db.exec(`INSERT INTO user(id,name,email,created_at,updated_at) VALUES('admin','Owner','owner@example.com',1,1);
+ INSERT INTO events VALUES('e','{"revision":1}',1,0);
+ UPDATE events SET document='{"revision":2}',revision=2;`);
+    migrate("0002_family");
+    db.exec("UPDATE household SET child='Alex'");
+    migrate("0003_child_journals");
+    expect(
+      db
+        .prepare("SELECT name FROM children JOIN members USING(household_id) WHERE user_id='admin'")
+        .get(),
+    ).toMatchObject({ name: "Alex" });
+    expect(
+      db.prepare("SELECT seq FROM journal_changes WHERE child_id='original' ORDER BY seq").all(),
+    ).toEqual([{ seq: 1 }, { seq: 2 }]);
+    db.exec(
+      "INSERT INTO children VALUES('sibling','original','Sam');INSERT INTO journal_events VALUES('sibling','e','{}',1,0)",
+    );
+    expect(db.prepare("SELECT child_id FROM journal_changes WHERE seq=3").get()).toMatchObject({
+      child_id: "sibling",
+    });
+    expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+  } finally {
+    db.close();
+  }
+});

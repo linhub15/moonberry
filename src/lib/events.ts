@@ -1,0 +1,343 @@
+export const kinds = ["food", "diaper", "weight", "note", "burp", "activity", "sleep"] as const;
+export type Kind = (typeof kinds)[number];
+export const labels: Record<Kind, string> = {
+  food: "Milk & food",
+  weight: "Weight",
+  diaper: "Diaper",
+  sleep: "Sleep",
+  burp: "Burp",
+  activity: "Activity",
+  note: "Note",
+};
+export const feedTypes: Record<string, string> = {
+  breast: "Breast milk",
+  formula: "Formula",
+  nursing: "Nursing",
+  solids: "Solids",
+  bottle: "Bottle (unspecified)",
+};
+export const diaperTypes: Record<string, string> = {
+  wet: "Pee",
+  dirty: "Poo",
+  mixed: "Pee + poo",
+  dry: "Dry",
+};
+export function detail(e: CareEvent) {
+  if (e.kind === "food") return feedTypes[e.foodType] ?? e.foodType;
+  if (e.kind === "diaper") return diaperTypes[e.diaperType] ?? e.diaperType;
+  return "";
+}
+export function weightGrams(e: CareEvent) {
+  return Math.round((e.amount ?? 0) * (e.unit === "kg" ? 1000 : 1));
+}
+export interface CareEvent {
+  source?: "mcp";
+  id: string;
+  kind: Kind;
+  start: number;
+  end: number | null;
+  title: string;
+  notes: string;
+  tags: string[];
+  author: string;
+  userId: string;
+  createdAt: number;
+  updatedAt: number;
+  editedBy: string;
+  revision: number;
+  deleted: boolean;
+  mutationId: string;
+  timezone: string;
+  foodType: string;
+  amount: number | null;
+  unit: string;
+  side: string;
+  diaperType: string;
+  fedAsleep: boolean;
+  wasWakeEvidence: boolean;
+  previousStarts?: number[];
+}
+export type EventDraft = Omit<
+  CareEvent,
+  "userId" | "createdAt" | "updatedAt" | "revision" | "editedBy" | "wasWakeEvidence"
+>;
+export interface SleepView {
+  event: CareEvent;
+  end: number | null;
+  estimated: boolean;
+  source: CareEvent | null;
+  incomplete: boolean;
+}
+export function sleepViews(events: CareEvent[]): SleepView[] {
+  const sleeps = events
+    .filter((e) => !e.deleted && e.kind === "sleep")
+    .sort((a, b) => a.start - b.start || a.id.localeCompare(b.id));
+  const foods = events
+    .filter((e) => e.kind === "food")
+    .sort((a, b) => a.start - b.start || a.id.localeCompare(b.id));
+  const previousEvidence = foods.flatMap((e) => e.previousStarts ?? []).sort((a, b) => a - b);
+  let evidenceIndex = 0;
+  let foodIndex = 0;
+  return sleeps.map((event, i) => {
+    if (event.end !== null)
+      return { event, end: event.end, estimated: false, source: null, incomplete: false };
+    const boundary = sleeps[i + 1]?.start ?? Infinity;
+    while (foodIndex < foods.length && foods[foodIndex].start < event.start) foodIndex++;
+    let source: CareEvent | null = null;
+    let removedEvidence = false;
+    while (evidenceIndex < previousEvidence.length && previousEvidence[evidenceIndex] < event.start)
+      evidenceIndex++;
+    while (evidenceIndex < previousEvidence.length && previousEvidence[evidenceIndex] < boundary) {
+      removedEvidence = true;
+      evidenceIndex++;
+    }
+    while (foodIndex < foods.length && foods[foodIndex].start < boundary) {
+      const food = foods[foodIndex++];
+      if (!source && !food.deleted && !food.fedAsleep) source = food;
+      if (food.wasWakeEvidence && (food.deleted || food.fedAsleep)) removedEvidence = true;
+    }
+    if (source) return { event, end: source.start, estimated: true, source, incomplete: false };
+    return {
+      event,
+      end: null,
+      estimated: false,
+      source: null,
+      incomplete: boundary !== Infinity || removedEvidence,
+    };
+  });
+}
+export function overlappingSleep(event: CareEvent, events: CareEvent[]) {
+  if (event.kind !== "sleep" || event.deleted) return null;
+  const others = events.filter((e) => e.id !== event.id);
+  const draftView = sleepViews([...others, event]).find((s) => s.event.id === event.id);
+  const end = event.end ?? draftView?.end ?? Infinity;
+  return (
+    sleepViews(others).find(
+      (s) =>
+        event.start < (s.end ?? (s.incomplete ? s.event.start : Infinity)) && end > s.event.start,
+    )?.event ?? null
+  );
+}
+export function duration(ms: number) {
+  const minutes = Math.max(0, Math.floor(ms / 60000));
+  return minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes}m`;
+}
+export function matches(
+  e: CareEvent,
+  f: {
+    query: string;
+    kind: string;
+    author: string;
+    tags: string[];
+    anyTag: boolean;
+    from: number;
+    to: number;
+  },
+) {
+  const text =
+    `${e.title} ${e.notes} ${e.tags.join(" ")} ${labels[e.kind]} ${detail(e)} ${e.kind === "food" ? e.side : ""}`.toLowerCase();
+  return (
+    !e.deleted &&
+    e.start >= f.from &&
+    e.start <= f.to &&
+    (!f.kind || e.kind === f.kind) &&
+    (!f.author || e.author === f.author) &&
+    text.includes(f.query.trim().toLowerCase()) &&
+    (!f.tags.length ||
+      (f.anyTag ? f.tags.some((t) => e.tags.includes(t)) : f.tags.every((t) => e.tags.includes(t))))
+  );
+}
+export function previousInterval(e: CareEvent, events: CareEvent[]) {
+  const previous = events
+    .filter((p) => !p.deleted && p.id !== e.id && p.kind === e.kind && p.start < e.start)
+    .sort((a, b) => b.start - a.start)[0];
+  return previous ? e.start - previous.start : null;
+}
+export function summarize(
+  events: CareEvent[],
+  from: number,
+  to: number,
+  include: (event: CareEvent) => boolean = () => true,
+) {
+  const visible = events.filter((e) => !e.deleted && e.start >= from && e.start < to && include(e));
+  let sleep = 0,
+    estimated = false,
+    incomplete = 0;
+  for (const s of sleepViews(events)) {
+    if (!include(s.event)) continue;
+    if (s.end === null) {
+      if (s.event.start < to && (s.incomplete || s.event.start >= from)) incomplete++;
+      continue;
+    }
+    const overlap = Math.max(0, Math.min(s.end, to) - Math.max(s.event.start, from));
+    sleep += overlap;
+    if (overlap && s.estimated) estimated = true;
+  }
+  const volume = (type: string) =>
+    visible.reduce(
+      (sum, e) =>
+        e.kind === "food" && e.foodType === type
+          ? sum + (e.amount ?? 0) * (e.unit === "fl oz" ? 29.5735295625 : 1)
+          : sum,
+      0,
+    );
+  const breast = volume("breast"),
+    formula = volume("formula"),
+    unspecified = volume("bottle");
+  const diapers = visible.filter((e) => e.kind === "diaper");
+  return {
+    milk: Math.round(breast + formula + unspecified),
+    breast: Math.round(breast),
+    formula: Math.round(formula),
+    unspecified: Math.round(unspecified),
+    nursing: visible.filter((e) => e.kind === "food" && e.foodType === "nursing").length,
+    pee: diapers.filter((e) => ["wet", "mixed"].includes(e.diaperType)).length,
+    poo: diapers.filter((e) => ["dirty", "mixed"].includes(e.diaperType)).length,
+    sleep,
+    estimated,
+    incomplete,
+    feeds: visible.filter((e) => e.kind === "food").length,
+    diapers: diapers.length,
+    burps: visible.filter((e) => e.kind === "burp").length,
+  };
+}
+export function csv(events: CareEvent[], all: CareEvent[]) {
+  const sleeps = new Map(sleepViews(all).map((s) => [s.event.id, s]));
+  const rows: unknown[][] = [
+    [
+      "Type",
+      "Happened at",
+      "Ended at",
+      "Duration minutes",
+      "Sleep end source",
+      "Title",
+      "Notes",
+      "Tags",
+      "Logged by (self-reported)",
+      "Logged at",
+      "Edited by",
+      "Edited at",
+      "Food type",
+      "Amount",
+      "Unit",
+      "Side",
+      "Diaper type",
+      "Time since previous same type (minutes)",
+    ],
+  ];
+  for (const e of events) {
+    const s = sleeps.get(e.id);
+    const end = s?.end ?? e.end;
+    const interval = previousInterval(e, all);
+    rows.push([
+      e.kind,
+      new Date(e.start).toISOString(),
+      end !== null ? new Date(end).toISOString() : "",
+      end !== null ? (end - e.start) / 60000 : "",
+      s?.estimated ? "Estimated from feeding" : s?.incomplete ? "Unknown" : s ? "Explicit" : "",
+      e.title,
+      e.notes,
+      e.tags.join("; "),
+      e.author,
+      new Date(e.createdAt).toISOString(),
+      e.editedBy,
+      new Date(e.updatedAt).toISOString(),
+      e.kind === "food" ? detail(e) : "",
+      e.amount ?? "",
+      e.amount !== null ? e.unit : "",
+      e.kind === "food" ? e.side : "",
+      e.kind === "diaper" ? detail(e) : "",
+      interval === null ? "" : interval / 60000,
+    ]);
+  }
+  return rows
+    .map((row) =>
+      row
+        .map((value) => {
+          let s = String(value ?? "");
+          if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+          return `"${s.replaceAll('"', '""')}"`;
+        })
+        .join(","),
+    )
+    .join("\r\n");
+}
+export function validateDraft(value: unknown): EventDraft {
+  if (!value || typeof value !== "object") throw new Error("Invalid entry");
+  const v = value as Record<string, unknown>;
+  const str = (key: string, max = 1000) => {
+    if (typeof v[key] !== "string" || (v[key] as string).length > max)
+      throw new Error(`Invalid ${key}`);
+    return (v[key] as string).trim();
+  };
+  const id = str("id", 36);
+  if (!/^[a-f0-9-]{36}$/i.test(id)) throw new Error("Invalid entry ID");
+  if (!kinds.includes(v.kind as Kind)) throw new Error("Invalid category");
+  const start = Number(v.start);
+  const end = v.end === null ? null : Number(v.end);
+  if (
+    !Number.isFinite(start) ||
+    start < Date.UTC(2000, 0, 1) ||
+    start > Date.now() + 60000 ||
+    (end !== null && (!Number.isFinite(end) || end < start || end > Date.now() + 60000))
+  )
+    throw new Error("Check the date and end time");
+  if (
+    !Array.isArray(v.tags) ||
+    v.tags.length > 20 ||
+    v.tags.some((t) => typeof t !== "string" || !t.trim() || t.length > 40)
+  )
+    throw new Error("Use up to 20 tags, each under 40 characters");
+  const foodType = str("foodType", 40),
+    diaperType = str("diaperType", 20),
+    unit = str("unit", 20);
+  const measured = v.kind === "food" && ["breast", "formula", "bottle"].includes(foodType);
+  const amount = (!measured && v.kind !== "weight") || v.amount === null ? null : Number(v.amount);
+  if (amount !== null && (!Number.isFinite(amount) || amount < 0 || amount > 100000))
+    throw new Error("Invalid amount");
+  if (
+    v.kind === "weight" &&
+    (amount === null ||
+      !["g", "kg"].includes(unit) ||
+      amount <= 0 ||
+      (unit === "kg" && amount > 100) ||
+      Math.abs(
+        amount * (unit === "kg" ? 1000 : 1) - Math.round(amount * (unit === "kg" ? 1000 : 1)),
+      ) > 1e-7)
+  )
+    throw new Error("Enter a positive weight in whole grams or kg to three decimal places.");
+  if (
+    v.kind === "food" &&
+    (!Object.hasOwn(feedTypes, foodType) || (measured && !["mL", "fl oz"].includes(unit)))
+  )
+    throw new Error("Check the feeding type and unit.");
+  if (measured && foodType !== "bottle" && !amount) throw new Error("Enter the amount of milk.");
+  if (v.kind === "diaper" && !Object.hasOwn(diaperTypes, diaperType))
+    throw new Error("Select a diaper type.");
+  const author = str("author", 60);
+  if (!author) throw new Error("Enter a caregiver name");
+  const kind = v.kind as Kind;
+  const title = str("title", 120);
+  const notes = str("notes", 5000);
+  if ((kind === "note" || kind === "activity") && !title && !notes)
+    throw new Error("Add a description");
+  return {
+    id,
+    kind,
+    start,
+    end,
+    title,
+    notes,
+    author,
+    tags: [...new Set((v.tags as string[]).map((t) => t.trim().toLowerCase()))],
+    timezone: str("timezone", 80),
+    foodType,
+    amount,
+    unit,
+    side: str("side", 20),
+    diaperType,
+    fedAsleep: v.fedAsleep === true,
+    deleted: v.deleted === true,
+    mutationId: str("mutationId", 80),
+  };
+}

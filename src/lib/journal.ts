@@ -1,0 +1,112 @@
+import "@tanstack/react-start/server-only";
+import { env } from "cloudflare:workers";
+
+import { overlappingSleep, validateDraft, type CareEvent } from "./events";
+import { reply as response } from "./family";
+
+export async function saveEvent(
+  who: { childId: string; user_id: string; label: string },
+  body: { event: unknown; expectedRevision: number },
+  viaMcp = false,
+) {
+  const draft = validateDraft(body.event);
+  const caregiver = who.label;
+  const expected = body.expectedRevision;
+  if (!Number.isSafeInteger(expected) || expected < 0)
+    return response({ error: "Invalid revision" }, 400);
+  const existing = await env.DB.prepare(
+    "SELECT document FROM journal_events WHERE child_id=? AND id = ?",
+  )
+    .bind(who.childId, draft.id)
+    .first<{ document: string }>();
+  const previous: CareEvent | null = existing ? JSON.parse(existing.document) : null;
+  if (previous?.mutationId === draft.mutationId) return response({ event: previous });
+  // History recognizes a retry even if another caregiver subsequently edited the entry.
+  const retry = await env.DB.prepare(
+    "SELECT document FROM journal_changes WHERE child_id=? AND event_id = ? AND json_extract(document,'$.mutationId') = ? LIMIT 1",
+  )
+    .bind(who.childId, draft.id, draft.mutationId)
+    .first<{ document: string }>();
+  if (retry) return response({ event: previous ?? JSON.parse(retry.document) });
+  if ((previous?.revision ?? 0) !== expected)
+    return response(
+      {
+        error: "This entry changed on another phone. Review the latest version before saving.",
+        current: previous,
+      },
+      409,
+    );
+  if (!previous && draft.deleted) return response({ error: "Entry not found" }, 404);
+  let sleepSequence: number | null = null;
+  if (draft.kind === "sleep" && !draft.deleted) {
+    const snapshot = await env.DB.batch([
+      env.DB.prepare("SELECT document FROM journal_events WHERE child_id=?").bind(who.childId),
+      env.DB.prepare(
+        "SELECT COALESCE(MAX(seq),0) AS seq FROM journal_changes WHERE child_id=?",
+      ).bind(who.childId),
+    ]);
+    const history = (snapshot[0].results as { document: string }[]).map(
+      (r) => JSON.parse(r.document) as CareEvent,
+    );
+    sleepSequence = Number((snapshot[1].results[0] as { seq: number }).seq);
+    if (overlappingSleep(draft as CareEvent, history))
+      return response(
+        {
+          error:
+            "This sleep overlaps another session. Record its wake-up first or correct the times.",
+        },
+        400,
+      );
+  }
+  const now = Date.now();
+  const event: CareEvent = {
+    ...draft,
+    ...(viaMcp ? { source: "mcp" } : {}),
+    author: previous?.author ?? caregiver,
+    userId: previous?.userId ?? who.user_id,
+    createdAt: previous?.createdAt ?? now,
+    updatedAt: now,
+    editedBy: caregiver,
+    revision: expected + 1,
+    wasWakeEvidence:
+      previous?.wasWakeEvidence === true || (draft.kind === "food" && !draft.fedAsleep),
+    previousStarts:
+      previous?.kind === "food" && previous.wasWakeEvidence && previous.start !== draft.start
+        ? [...new Set([...(previous.previousStarts ?? []), previous.start])]
+        : (previous?.previousStarts ?? []),
+  };
+  const write =
+    expected === 0
+      ? await env.DB.prepare(
+          "INSERT OR IGNORE INTO journal_events(child_id,id,document,revision,deleted) SELECT ?,?,?,?,? WHERE ? IS NULL OR (SELECT COALESCE(MAX(seq),0) FROM journal_changes WHERE child_id=?) = ?",
+        )
+          .bind(
+            who.childId,
+            event.id,
+            JSON.stringify(event),
+            event.revision,
+            Number(event.deleted),
+            sleepSequence,
+            who.childId,
+            sleepSequence,
+          )
+          .run()
+      : await env.DB.prepare(
+          "UPDATE journal_events SET document = ?, revision = ?, deleted = ? WHERE child_id=? AND id = ? AND revision = ? AND (? IS NULL OR (SELECT COALESCE(MAX(seq),0) FROM journal_changes WHERE child_id=?) = ?)",
+        )
+          .bind(
+            JSON.stringify(event),
+            event.revision,
+            Number(event.deleted),
+            who.childId,
+            event.id,
+            expected,
+            sleepSequence,
+            who.childId,
+            sleepSequence,
+          )
+          .run();
+  if (write.meta.changes === 0)
+    return response({ error: "This entry changed on another phone. Refresh and review it." }, 409);
+  return response({ event });
+}

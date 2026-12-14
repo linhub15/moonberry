@@ -1,117 +1,171 @@
-import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useState, useEffect } from "react";
 import type { FormEvent } from "react";
-import { useState } from "react";
 
+import { familyAction } from "#/components/family";
 import { authClient } from "#/lib/auth_client";
-
-export const Route = createFileRoute("/login")({
-  head: () => ({
-    meta: [
-      { title: "Sign in | SaaSKit" },
-      { name: "description", content: "Sign in to your SaaSKit account." },
-    ],
-  }),
-  component: LoginPage,
-});
-
-function LoginPage() {
-  const [isSignUp, setIsSignUp] = useState(false);
-  const [isPending, setIsPending] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string>();
-  const navigate = useNavigate();
-  const router = useRouter();
-
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setErrorMessage(undefined);
-    setIsPending(true);
-
-    const formData = new FormData(event.currentTarget);
-    const email = String(formData.get("email") ?? "");
-    const password = String(formData.get("password") ?? "");
-    const name = String(formData.get("name") ?? "");
-    const result = isSignUp
-      ? await authClient.signUp.email({ email, name, password })
-      : await authClient.signIn.email({ email, password });
-
-    setIsPending(false);
-    if (result.error) {
-      setErrorMessage(result.error.message ?? "Authentication failed. Please try again.");
-      return;
+export const Route = createFileRoute("/login")({ component: Login });
+function Login() {
+  const [token, setToken] = useState("");
+  useEffect(() => {
+    setToken(window.location.hash.slice(1));
+  }, []);
+  const [requesting, setRequesting] = useState(false);
+  const [notice, setNotice] = useState("");
+  const reset = token.startsWith("reset=");
+  const joining = !!token && !reset;
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    setNotice("");
+    const form = new FormData(e.currentTarget);
+    try {
+      const username = String(form.get("username") || "").trim();
+      const password = String(form.get("password"));
+      if (requesting) {
+        const result = await authClient.requestPasswordReset({ email: username.toLowerCase() });
+        if (result.error) throw new Error("Could not send a link. Try again in a few minutes.");
+        setNotice(
+          "If this address has an account, check your inbox for a link valid for 30 minutes.",
+        );
+        return;
+      }
+      if (reset) {
+        const result = await authClient.resetPassword({
+          token: token.slice(6),
+          newPassword: password,
+        });
+        if (result.error) throw new Error("This link may have expired. Request another link.");
+        window.history.replaceState(null, "", "/login");
+        setToken("");
+        setNotice("Password saved. Sign in with your email and new password.");
+        return;
+      }
+      if (joining) {
+        await familyAction("accept", { token, ...Object.fromEntries(form) });
+        window.history.replaceState(null, "", "/login");
+        setToken("");
+      }
+      const result = username.includes("@")
+        ? await authClient.signIn.email({ email: username.toLowerCase(), password })
+        : await authClient.signIn.username({ username: username.toLowerCase(), password });
+      if (result.error) setError("Could not sign in. Check your credentials or try again shortly.");
+      else {
+        const next = new URLSearchParams(window.location.search).get("next");
+        window.location.assign(
+          next?.startsWith("/authorize?") ||
+            next === "/connections" ||
+            next?.startsWith("/connections?")
+            ? next
+            : "/",
+        );
+      }
+    } catch (error) {
+      setError(
+        error instanceof Error
+          ? error.message
+          : "Unable to connect. Check your connection and try again.",
+      );
+    } finally {
+      setBusy(false);
     }
-
-    await router.invalidate();
-    await navigate({ to: "/" });
   }
-
   return (
-    <main className="page-wrap px-4 py-12">
-      <section className="island-shell mx-auto max-w-md rounded-2xl p-6 sm:p-8">
-        <p className="island-kicker mb-2">Account</p>
-        <h1 className="display-title mb-6 text-4xl font-bold">
-          {isSignUp ? "Create an account" : "Welcome back"}
+    <main className="login-wrap">
+      <Link to="/" className="brand">
+        <span className="brand-mark">☾</span> moonberry
+      </Link>
+      <div className="login-card">
+        <span className="eyebrow">A LITTLE LESS TO REMEMBER</span>
+        <h1>
+          {reset
+            ? "Choose a password"
+            : requesting
+              ? "Set your password"
+              : joining
+                ? "Join your household"
+                : "Care, together."}
         </h1>
-
-        <form className="space-y-4" onSubmit={handleSubmit}>
-          {isSignUp ? (
-            <label className="block text-sm font-semibold">
-              Name
+        <p>
+          {requesting
+            ? "Enter your account email to receive a private link."
+            : "One journal per child. Entries are private to your household."}
+        </p>
+        <form key={reset ? "reset" : requesting ? "request" : "login"} onSubmit={submit}>
+          {joining && (
+            <label>
+              Invited email
+              <input name="email" type="email" autoComplete="email" required />
+            </label>
+          )}
+          {!reset && (
+            <label>
+              {requesting ? "Email" : joining ? "Username" : "Email or username"}
               <input
-                name="name"
-                autoComplete="name"
+                name="username"
+                type={requesting ? "email" : "text"}
+                autoComplete="username"
+                placeholder={joining ? "Choose your username" : "Your email address"}
                 required
-                className="mt-1.5 w-full rounded-xl border border-[var(--line)] bg-[var(--surface-strong)] px-3 py-2.5"
+                autoCapitalize="none"
+                spellCheck={false}
               />
             </label>
-          ) : null}
-          <label className="block text-sm font-semibold">
-            Email
-            <input
-              name="email"
-              type="email"
-              autoComplete="email"
-              required
-              className="mt-1.5 w-full rounded-xl border border-[var(--line)] bg-[var(--surface-strong)] px-3 py-2.5"
-            />
-          </label>
-          <label className="block text-sm font-semibold">
-            Password
-            <input
-              name="password"
-              type="password"
-              autoComplete={isSignUp ? "new-password" : "current-password"}
-              minLength={8}
-              required
-              className="mt-1.5 w-full rounded-xl border border-[var(--line)] bg-[var(--surface-strong)] px-3 py-2.5"
-            />
-          </label>
-
-          {errorMessage ? (
-            <p className="text-sm font-medium text-red-700 dark:text-red-300" role="alert">
-              {errorMessage}
+          )}
+          {!requesting && (
+            <label>
+              {reset ? "New password" : "Password"}
+              <input
+                name="password"
+                type="password"
+                autoComplete={token ? "new-password" : "current-password"}
+                minLength={token ? 12 : 1}
+                placeholder={token ? "At least 12 characters" : ""}
+                required
+              />
+            </label>
+          )}
+          {notice && <p role="status">{notice}</p>}
+          {error && (
+            <p role="alert" className="error">
+              {error}
             </p>
-          ) : null}
-
-          <button
-            type="submit"
-            disabled={isPending}
-            className="w-full rounded-full bg-[var(--lagoon-deep)] px-5 py-2.5 text-sm font-semibold text-white disabled:cursor-wait disabled:opacity-60"
-          >
-            {isPending ? "Please wait…" : isSignUp ? "Create account" : "Sign in"}
+          )}
+          <button className="primary" disabled={busy}>
+            {busy
+              ? "Please wait…"
+              : requesting
+                ? "Email me a link"
+                : reset
+                  ? "Save password"
+                  : joining
+                    ? "Create account"
+                    : "Sign in"}
+            <span>↗</span>
           </button>
         </form>
-
-        <button
-          type="button"
-          onClick={() => {
-            setErrorMessage(undefined);
-            setIsSignUp((value) => !value);
-          }}
-          className="mt-5 w-full text-sm font-semibold text-[var(--lagoon-deep)]"
-        >
-          {isSignUp ? "Already have an account? Sign in" : "Need an account? Sign up"}
-        </button>
-      </section>
+        {!joining && (
+          <button
+            className="text-button"
+            disabled={busy}
+            onClick={() => {
+              setRequesting(!requesting);
+              setNotice("");
+              setError("");
+              setToken("");
+              window.history.replaceState(null, "", "/login");
+            }}
+          >
+            {requesting ? "Back to sign in" : "Set or reset password"}
+          </button>
+        )}
+        <p className="small">
+          Private family access. Add Moonberry to your home screen after signing in.
+        </p>
+      </div>
     </main>
   );
 }

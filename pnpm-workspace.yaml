@@ -3,3 +3,4 @@ saveExact: true
 allowBuilds:
   core-js: true
   esbuild: true
+  workerd: true
