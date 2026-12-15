@@ -22,6 +22,7 @@ import {
   overlappingSleep,
 } from "#/lib/events";
 import type { CareEvent, Kind } from "#/lib/events";
+import { instant, localDate, localDay, namedZone } from "#/lib/time";
 export const Route = createFileRoute("/")({ component: Journal });
 const icons: Record<Kind, string> = {
   food: "◔",
@@ -32,12 +33,10 @@ const icons: Record<Kind, string> = {
   activity: "☀",
   note: "✎",
 };
-const time = (n: number) =>
-  new Date(n).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-const dateInput = (n: number) => {
-  const d = new Date(n);
-  return new Date(n - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-};
+const deviceZone = () => namedZone(Intl.DateTimeFormat().resolvedOptions().timeZone) ?? "UTC";
+const local = (ms: number) => localDate(ms, deviceZone());
+const time = (ms: number) => local(ms).format("h:mm A");
+const dateInput = (ms: number) => local(ms).format("YYYY-MM-DDTHH:mm");
 function fresh(kind: Kind, author: string): CareEvent {
   const now = Date.now();
   return {
@@ -56,7 +55,7 @@ function fresh(kind: Kind, author: string): CareEvent {
     revision: 0,
     deleted: false,
     mutationId: crypto.randomUUID(),
-    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    timezone: deviceZone(),
     foodType: "breast",
     amount: null,
     unit: kind === "weight" ? "kg" : "mL",
@@ -220,10 +219,8 @@ function ChildJournal({
   const lastWeight = live.find((e) => e.kind === "weight");
   const lastFood = live.find((e) => e.kind === "food");
   const lastDiaper = live.find((e) => e.kind === "diaper");
-  const startDay = new Date(now);
-  startDay.setHours(0, 0, 0, 0);
-  const endDay = new Date(startDay);
-  endDay.setDate(endDay.getDate() + 1);
+  const startDay = local(now).startOf("day");
+  const endDay = startDay.clone().add(1, "day");
   const selectedTags = tag
     .split(",")
     .map((t) => t.trim().toLowerCase())
@@ -234,8 +231,8 @@ function ChildJournal({
     author: by,
     tags: selectedTags,
     anyTag,
-    from: from ? new Date(from + "T00:00:00").getTime() : -Infinity,
-    to: to ? new Date(to + "T23:59:59.999").getTime() : Infinity,
+    from: from ? localDay(from, deviceZone()).valueOf() : -Infinity,
+    to: to ? localDay(to, deviceZone()).endOf("day").valueOf() : Infinity,
   };
   const filtered = live
     .filter((e) => matches(e, filters))
@@ -246,8 +243,11 @@ function ChildJournal({
           ? sleepMap.get(e.id)?.estimated
           : sleepMap.get(e.id)?.incomplete),
     );
-  const shown = tab === "today" ? live.filter((e) => e.start >= startDay.getTime()) : filtered;
-  const totals = summarize(events, startDay.getTime(), endDay.getTime());
+  const shown =
+    tab === "today"
+      ? live.filter((e) => e.start >= startDay.valueOf() && e.start < endDay.valueOf())
+      : filtered;
+  const totals = summarize(events, startDay.valueOf(), endDay.valueOf());
   const authors = [...new Set(live.map((e) => e.author))].sort();
   const tags = [...new Set(live.flatMap((e) => e.tags))].sort();
   function create(k: Kind) {
@@ -291,7 +291,7 @@ function ChildJournal({
     const url = URL.createObjectURL(new Blob([content], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = `moonberry-${baby}-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `moonberry-${baby}-${local(Date.now()).format("YYYY-MM-DD")}.csv`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
@@ -335,11 +335,7 @@ function ChildJournal({
       <main className="journal-main">
         <div className="greeting">
           <div>
-            <span className="eyebrow">
-              {new Date(now)
-                .toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" })
-                .toUpperCase()}
-            </span>
+            <span className="eyebrow">{local(now).format("dddd, MMMM D").toUpperCase()}</span>
             <h1>{tab === "today" ? "Today" : tab === "history" ? "History" : "Reports"}</h1>
           </div>
           <button
@@ -438,7 +434,12 @@ function ChildJournal({
                   className="sleep-action"
                   disabled={journal.syncing}
                   onClick={() => {
-                    if (active) setEditor({ ...active.event, end: Date.now() });
+                    if (active)
+                      setEditor({
+                        ...active.event,
+                        end: Date.now(),
+                        endTimezone: deviceZone(),
+                      });
                     else create("sleep");
                   }}
                 >
@@ -618,14 +619,12 @@ function ChildJournal({
               <span>Current filters</span>
             </div>
             {Array.from({ length: 7 }, (_, i) => {
-              const d = new Date(startDay);
-              d.setDate(d.getDate() - i);
-              const end = new Date(d);
-              end.setDate(end.getDate() + 1);
+              const d = startDay.clone().subtract(i, "days");
+              const end = d.clone().add(1, "day");
               const s = summarize(
                 events,
-                d.getTime(),
-                end.getTime(),
+                d.valueOf(),
+                end.valueOf(),
                 (e) =>
                   matches(e, filters) &&
                   (!sleepFilter ||
@@ -635,9 +634,7 @@ function ChildJournal({
               );
               return (
                 <div className="report-row" key={i}>
-                  <strong>
-                    {d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })}
-                  </strong>
+                  <strong>{d.format("ddd, MMM D")}</strong>
                   <span>
                     ☾ {duration(s.sleep)}
                     {s.estimated ? "*" : ""}
@@ -698,14 +695,7 @@ function ChildJournal({
                 <article className="event-row" key={e.id}>
                   <div className="event-time">
                     {time(e.start)}
-                    {tab !== "today" && (
-                      <small>
-                        {new Date(e.start).toLocaleDateString([], {
-                          month: "short",
-                          day: "numeric",
-                        })}
-                      </small>
-                    )}
+                    {tab !== "today" && <small>{local(e.start).format("MMM D")}</small>}
                   </div>
                   <span className={`event-icon ${e.kind}`}>{icons[e.kind]}</span>
                   <div className="event-content">
@@ -939,7 +929,7 @@ function WeightTrend({ entries, edit }: { entries: CareEvent[]; edit: (e: CareEv
     x: 10 + (580 * (e.start - first.start)) / (last.start - first.start || 1),
     y: max === min ? 65 : 115 - (100 * (values[i] - min)) / (max - min),
   }));
-  const date = (e: CareEvent) => new Date(e.start).toLocaleDateString();
+  const date = (e: CareEvent) => local(e.start).format("MMM D, YYYY");
   return (
     <section className="trend">
       {heading}
@@ -1041,16 +1031,26 @@ function EntryEditor({
       const fields = new FormData(e.currentTarget as HTMLFormElement);
       const enteredStart = String(fields.get("start"));
       const enteredEnd = String(fields.get("end"));
+      const zone = deviceZone();
+      const start =
+        enteredStart === dateInput(draft.start) ? draft.start : instant(enteredStart, zone);
+      const end = ended
+        ? draft.end !== null && enteredEnd === dateInput(draft.end)
+          ? draft.end
+          : instant(enteredEnd, zone)
+        : null;
       await onSave({
         ...draft,
-        start:
-          enteredStart === dateInput(draft.start) ? draft.start : new Date(enteredStart).getTime(),
+        start,
+        end,
+        timezone: start === event.start ? event.timezone : zone,
+        endTimezone:
+          end === null
+            ? undefined
+            : end === event.end
+              ? (event.endTimezone ?? event.timezone)
+              : zone,
         tags: draft.tags.map((t) => t.trim()).filter(Boolean),
-        end: ended
-          ? draft.end !== null && enteredEnd === dateInput(draft.end)
-            ? draft.end
-            : new Date(enteredEnd).getTime()
-          : null,
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save. Try again.");
@@ -1068,7 +1068,9 @@ function EntryEditor({
         <h2 id="entry-title">
           {event.revision ? "Edit" : "Log"} {labels[event.kind].toLowerCase()}
         </h2>
-        <p className="sheet-intro">For {baby} · Private to your household</p>
+        <p className="sheet-intro">
+          For {baby} · Local time ({deviceZone()})
+        </p>
         <form onSubmit={submit}>
           <label>
             {event.kind === "sleep" ? "Fell asleep at" : "Happened at"}
@@ -1219,10 +1221,10 @@ function EntryEditor({
           </details>
           {event.revision > 0 && (
             <p className="small">
-              Originally logged by {event.author} at {new Date(event.createdAt).toLocaleString()}.
-              Last edited by {event.editedBy}
+              Originally logged by {event.author} at{" "}
+              {local(event.createdAt).format("MMM D, YYYY h:mm A")}. Last edited by {event.editedBy}
               {event.source === "mcp" ? " via a connected app" : ""} at{" "}
-              {new Date(event.updatedAt).toLocaleString()}.
+              {local(event.updatedAt).format("MMM D, YYYY h:mm A")}.
             </p>
           )}
           {error && (

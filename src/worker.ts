@@ -18,6 +18,7 @@ export interface Bindings {
 export interface Access {
   childId: string;
   connection: string;
+  timezone?: string;
 }
 
 export default {

@@ -3,6 +3,7 @@ import { AuthorizationError, type GrantSummary } from "@cloudflare/workers-oauth
 import { labels, feedTypes, diaperTypes, type EventDraft } from "../lib/events";
 import { parent } from "../lib/family";
 import { saveEvent } from "../lib/journal";
+import { localDate, namedZone } from "../lib/time";
 import type { Access, Bindings } from "../worker";
 import { activate, active, deactivate } from "./access";
 
@@ -20,13 +21,14 @@ function escapeHtml(value: string) {
     .replaceAll('"', "&quot;");
 }
 function page(title: string, body: string, headers = new Headers(), status = 200) {
+  const nonce = crypto.randomUUID();
   headers.set("Content-Type", "text/html; charset=utf-8");
   headers.set("Cache-Control", "no-store");
   // "no-referrer" also turns the Origin of browser form POSTs into "null".
   headers.set("Referrer-Policy", "same-origin");
   headers.set(
     "Content-Security-Policy",
-    "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+    `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'`,
   );
   return new Response(
     `<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -35,7 +37,21 @@ function page(title: string, body: string, headers = new Headers(), status = 200
   main{background:white;border-radius:24px;padding:1.5rem} h1{font-size:1.6rem}form,p{margin:1rem 0}
   button,select{font:inherit;border:1px solid #745591;border-radius:12px;padding:.55rem .85rem;margin:.35rem 0;background:white;color:#624580}
   button.primary{background:#684787;color:white}a,b{color:#684787}label{display:block;margin:.8rem 0}dt{font-size:.8rem;font-weight:600;color:#684787}dd{white-space:pre-wrap;margin:0 0 .6rem}
-  </style><main><b>☾ moonberry</b><h1>${title}</h1>${body}</main></html>`,
+  </style><main><b>☾ moonberry</b><h1>${title}</h1>${body}</main><script nonce="${nonce}">
+    const zone=Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const input=document.querySelector('input[name="timezone"]');
+    if(input)input.value=zone;
+    const label=document.querySelector('#zone');
+    if(label)label.textContent=zone;
+    const review=document.querySelector('#review-zone');
+    if(review && zone && zone!==review.textContent){
+      const target=new URL(location.href);
+      if(target.searchParams.get('tz')!==zone){
+        target.searchParams.set('tz',zone);
+        location.replace(target.href);
+      }
+    }
+  </script></html>`,
     { headers, status },
   );
 }
@@ -70,6 +86,7 @@ export async function connections(req: Request, env: Bindings) {
           `<p>Signed in as ${escapeHtml(who.label)}. <strong>${escapeHtml(info.clientName)}</strong> wants to read the selected child's entire journal, including private notes, for up to 30 days.</p>
         <p>Only continue if you started this connection and trust this callback address. App names are self-reported.</p><code>${escapeHtml(info.redirectUri)}</code>
         <form method="post" action="/authorize"><input type="hidden" name="handle" value="${escapeHtml(handle)}">
+        <input type="hidden" name="timezone"><small>Local time zone · <span id="zone">Use journal history</span></small>
         <label>Journal <select name="child">${who.children.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join("")}</select></label>
         ${!auth.scope.length || auth.scope.includes("journal:write") ? '<label><input type="checkbox" name="write"> Allow proposed changes. Each change needs your approval in Moonberry.</label>' : ""}
         <button name="deny">Cancel</button> <button class="primary" name="allow">Connect</button></form>`,
@@ -87,7 +104,11 @@ export async function connections(req: Request, env: Bindings) {
       const scope = ["journal:read"];
       if (form.has("write") && (!request.scope.length || request.scope.includes("journal:write")))
         scope.push("journal:write");
-      const props = { childId: selected.id, connection: crypto.randomUUID() };
+      const props = {
+        childId: selected.id,
+        connection: crypto.randomUUID(),
+        timezone: namedZone(String(form.get("timezone") ?? "")),
+      };
       const { redirectTo } = await oauth.completeAuthorization({
         request,
         userId: who.user_id,
@@ -145,12 +166,18 @@ export async function connections(req: Request, env: Bindings) {
       );
     const e = proposal.event;
     if (!form) {
-      const formatTime = (time: number) =>
-        new Date(time).toISOString().replace("T", " ").slice(0, 19);
+      const zone =
+        namedZone(url.searchParams.get("tz") ?? "") ??
+        namedZone(proposal.timezone) ??
+        namedZone(e.endTimezone) ??
+        namedZone(e.timezone) ??
+        "UTC";
+      const formatTime = (ms: number) => {
+        const utc = new Date(ms).toISOString();
+        return `<time datetime="${utc}">${localDate(ms, zone).format("MMM D, YYYY, h:mm A [UTC]Z")}</time>`;
+      };
       const details = [
         ["Category", labels[e.kind]],
-        ["Started", formatTime(e.start)],
-        ["Ended", e.end === null ? "No explicit end" : formatTime(e.end)],
         ["Feeding", e.kind === "food" ? feedTypes[e.foodType] : null],
         ["Fed asleep", e.kind === "food" ? (e.fedAsleep ? "Yes" : "No") : null],
         ["Side", e.kind === "food" && e.foodType === "nursing" ? e.side : null],
@@ -166,7 +193,9 @@ export async function connections(req: Request, env: Bindings) {
         .join("");
       return page(
         proposal.expectedRevision ? "Review edit" : "Review new entry",
-        `<p>${escapeHtml(selected.name)} · ${escapeHtml(who.label)} · Times in UTC</p><dl>${rows}</dl>
+        `<p>${escapeHtml(selected.name)} · ${escapeHtml(who.label)} · <span id="review-zone">${escapeHtml(zone)}</span></p><dl>
+      <dt>Started</dt><dd>${formatTime(e.start)}</dd>
+      <dt>${e.kind === "sleep" ? "Woke up" : "Ended"}</dt><dd>${e.end === null ? "No explicit end" : formatTime(e.end)}</dd>${rows}</dl>
       <form method="post"><button name="cancel">Discard</button> <button class="primary" name="save">Save entry</button></form>`,
       );
     }

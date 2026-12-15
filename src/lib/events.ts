@@ -48,6 +48,7 @@ export interface CareEvent {
   deleted: boolean;
   mutationId: string;
   timezone: string;
+  endTimezone?: string;
   foodType: string;
   amount: number | null;
   unit: string;
@@ -223,6 +224,8 @@ export function csv(events: CareEvent[], all: CareEvent[]) {
       "Side",
       "Diaper type",
       "Time since previous same type (minutes)",
+      "Start time zone",
+      "End time zone",
     ],
   ];
   for (const e of events) {
@@ -248,6 +251,8 @@ export function csv(events: CareEvent[], all: CareEvent[]) {
       e.kind === "food" ? e.side : "",
       e.kind === "diaper" ? detail(e) : "",
       interval === null ? "" : interval / 60000,
+      e.timezone,
+      end === null ? "" : (s?.source?.timezone ?? e.endTimezone ?? e.timezone),
     ]);
   }
   return rows
@@ -331,6 +336,7 @@ export function validateDraft(value: unknown): EventDraft {
     author,
     tags: [...new Set((v.tags as string[]).map((t) => t.trim().toLowerCase()))],
     timezone: str("timezone", 80),
+    ...(end !== null && v.endTimezone !== undefined ? { endTimezone: str("endTimezone", 80) } : {}),
     foodType,
     amount,
     unit,

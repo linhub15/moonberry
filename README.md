@@ -58,11 +58,19 @@ scopes = ["journal:read", "journal:write"]
 
 Once deployed, add a [custom MCP plugin](https://developers.openai.com/api/docs/guides/developer-mode/) with the same HTTPS URL and OAuth. Use dynamic client registration. Availability depends on the workspace. Start the connection from the client, sign in to Moonberry, check the callback address, choose a child and approve. The app name is supplied by the client.
 
+### Journal times
+
+Moonberry stores instants as UTC epoch milliseconds alongside the start and end time zones. The journal displays device-local time. CSV exports retain UTC instants and zone names.
+
+For MCP, use local ISO date and time with a named zone such as `{"end":"2026-12-15T13:30","timezone":"America/Edmonton"}`. This resolves to `2026-12-15T19:30:00Z`. Explicit offsets and Z identify exact instants. If a clock change repeats an hour, supply the offset to distinguish the two occurrences.
+
+New connections use the time zone of the browser that authorized them. Existing connections use the parent's latest available journal zone. Check `get_current_status` for the default zone and current local time. Pass `timezone` to override it when travelling. For an existing sleep, the start zone is a fallback if no other zone is available.
+
 ### Permissions and review
 
-- Read access provides `get_current_status`, `list_events`, `get_daily_summary`, `get_sleep_report` and `get_feeding_report`. Reports use inclusive start and exclusive end timestamps with explicit offsets. Supply both local midnights for a day. Milk is reported in mL and sleep duration in milliseconds.
+- Read access provides `get_current_status`, `list_events`, `get_daily_summary`, `get_sleep_report` and `get_feeding_report`. Reports use inclusive start and exclusive end timestamps. Supply both local midnights for a day. Milk is reported in mL and sleep duration in milliseconds.
 - Clients requesting only `journal:read` get read access. For proposed changes request both scopes and check **Allow proposed changes** during consent. Reconnect if you need to change permissions or select a different child.
-- `log_event`, `start_sleep`, `end_sleep` and `update_event` return a ten-minute review link. Open it as the same parent and choose **Save entry** or **Discard**. Only saving writes to the journal. Times on the review screen are UTC. There is no delete tool.
+- `log_event`, `start_sleep`, `end_sleep` and `update_event` return a ten-minute review link. Open it as the same parent and choose **Save entry** or **Discard**. Only saving writes to the journal. Review times use the browser’s local time zone, with the connection or event zone as the fallback when JavaScript is disabled. There is no delete tool.
 - Tokens last one hour. Refresh and connection access end within 30 days. OAuth uses authorization codes with S256 PKCE. D1 checks the live connection and household membership on every call. [KV propagation](https://developers.cloudflare.com/kv/concepts/how-kv-works/) may delay newly issued credentials or review links across regions.
 
 ## Phone installation

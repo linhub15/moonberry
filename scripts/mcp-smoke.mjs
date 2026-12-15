@@ -103,7 +103,7 @@ for (const write of [false, true]) {
   const approval = await check(
     "/authorize",
     post(
-      { handle, child, allow: "", ...(write ? { write: "on" } : {}) },
+      { handle, child, timezone: "America/Edmonton", allow: "", ...(write ? { write: "on" } : {}) },
       cookie + "; " + cookies(consent),
     ),
     303,
@@ -167,15 +167,21 @@ for (const write of [false, true]) {
       arguments: name === "get_current_status" ? {} : range,
     });
     assert(!result.isError, name);
+    assert.equal(JSON.parse(result.content[0].text).timezone, "America/Edmonton");
   }
   const notes = "Temporary MCP test " + crypto.randomUUID();
   const proposal = await client.callTool({ name: "log_event", arguments: { kind: "note", notes } });
   assert.equal(!!proposal.isError, !write);
   let review;
   if (write) {
-    const sleep = await client.callTool({ name: "start_sleep", arguments: {} });
+    const sleep = await client.callTool({
+      name: "start_sleep",
+      arguments: { start: "2026-12-15T13:30" },
+    });
     assert(!sleep.isError);
     const discard = new URL(JSON.parse(sleep.content[0].text).result.reviewUrl);
+    const preview = await check(discard.pathname + discard.search, { headers });
+    assert.match(await preview.text(), /<time datetime="2026-12-15T19:30:00.000Z">/);
     await check(discard.pathname + discard.search, post({ cancel: "" }, cookie));
     await check(discard.pathname + discard.search, { headers }, 404);
     const missing = await client.callTool({
@@ -196,6 +202,7 @@ for (const write of [false, true]) {
       const event = JSON.parse(list.content[0].text).result.entries[0];
       assert.equal(event?.notes, notes);
       assert.equal(event.source, "mcp");
+      assert.equal(event.timezone, "America/Edmonton");
       const update = await client.callTool({
         name: "update_event",
         arguments: { id: event.id, revision: event.revision, changes: { notes: "Edited test" } },
