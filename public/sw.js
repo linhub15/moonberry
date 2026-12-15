@@ -1,9 +1,17 @@
-const CACHE = "moonberry-shell-v2";
+const CACHE = "moonberry-shell-v3";
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
-      .then((cache) => cache.addAll(["/", "/manifest.json", "/icon-192.png", "/icon-512.png"])),
+      .then((cache) =>
+        cache.addAll([
+          "/",
+          "/manifest.json",
+          "/manifest-dark.json",
+          "/icon-192.png",
+          "/icon-512.png",
+        ]),
+      ),
   );
   self.skipWaiting();
 });
@@ -40,7 +48,8 @@ self.addEventListener("fetch", (event) => {
   if (
     url.pathname.startsWith("/assets/") ||
     url.pathname.startsWith("/icon-") ||
-    url.pathname === "/manifest.json"
+    url.pathname === "/manifest.json" ||
+    url.pathname === "/manifest-dark.json"
   )
     event.respondWith(
       caches.match(event.request).then(

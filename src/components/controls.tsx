@@ -6,10 +6,12 @@ import type { ReactNode } from "react";
 export function Sheet({
   title,
   close,
+  dismissible = false,
   children,
 }: {
   title: ReactNode;
   close: () => void;
+  dismissible?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -18,7 +20,7 @@ export function Sheet({
       onOpenChange={(open) => {
         if (!open) close();
       }}
-      disablePointerDismissal
+      disablePointerDismissal={!dismissible}
     >
       <Dialog.Portal>
         <Dialog.Backdrop className="modal-backdrop" />

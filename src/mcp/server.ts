@@ -15,7 +15,7 @@ import {
 } from "../lib/events";
 import { memberFor } from "../lib/family";
 import { saveEvent } from "../lib/journal";
-import { InputError, eventInstant, instant, localISO, namedZone } from "../lib/time";
+import { InputError, eventInstant, instant, localDay, localISO, namedZone } from "../lib/time";
 import type { Access } from "../worker";
 import { active } from "./access";
 
@@ -65,6 +65,7 @@ export async function serve(request: Request, auth: OAuthResourceAuth, access: A
   const member = await memberFor(auth.userId);
   const child = member?.children.find((c) => c.id === access.childId);
   if (!child || !member) return new Response(null, { status: 403 });
+  const birthdate = child.birthdate;
   const childName = child.name,
     caregiver = member.label,
     userId = member.user_id;
@@ -115,7 +116,13 @@ export async function serve(request: Request, auth: OAuthResourceAuth, access: A
             namedZone(access.timezone) ??
             events.find((e) => !e.deleted && e.userId === userId && namedZone(e.timezone))
               ?.timezone;
-          const result = await run(input, events, zone);
+          const birth =
+            !write && birthdate ? localDay(birthdate, zone ?? "UTC").valueOf() : -Infinity;
+          const result = await run(
+            input,
+            events.filter((e) => e.start >= birth),
+            zone,
+          );
           return {
             content: [
               {

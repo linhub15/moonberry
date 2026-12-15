@@ -26,6 +26,15 @@ export function detail(e: CareEvent) {
   if (e.kind === "diaper") return diaperTypes[e.diaperType] ?? e.diaperType;
   return "";
 }
+export function measuredMilk(e: CareEvent) {
+  if (
+    e.kind !== "food" ||
+    e.amount === null ||
+    !["breast", "formula", "bottle"].includes(e.foodType)
+  )
+    return null;
+  return e.amount * (e.unit === "fl oz" ? 29.5735295625 : 1);
+}
 export function weightGrams(e: CareEvent) {
   return Math.round((e.amount ?? 0) * (e.unit === "kg" ? 1000 : 1));
 }
@@ -155,10 +164,11 @@ export function matches(
   );
 }
 export function previousInterval(e: CareEvent, events: CareEvent[]) {
-  const previous = events
-    .filter((p) => !p.deleted && p.id !== e.id && p.kind === e.kind && p.start < e.start)
-    .sort((a, b) => b.start - a.start)[0];
-  return previous ? e.start - previous.start : null;
+  let previous = -Infinity;
+  for (const p of events)
+    if (!p.deleted && p.id !== e.id && p.kind === e.kind && p.start < e.start)
+      previous = Math.max(previous, p.start);
+  return previous === -Infinity ? null : e.start - previous;
 }
 export function summarize(
   events: CareEvent[],
@@ -182,10 +192,7 @@ export function summarize(
   }
   const volume = (type: string) =>
     visible.reduce(
-      (sum, e) =>
-        e.kind === "food" && e.foodType === type
-          ? sum + (e.amount ?? 0) * (e.unit === "fl oz" ? 29.5735295625 : 1)
-          : sum,
+      (sum, e) => (e.kind === "food" && e.foodType === type ? sum + (measuredMilk(e) ?? 0) : sum),
       0,
     );
   const breast = volume("breast"),

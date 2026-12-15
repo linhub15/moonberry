@@ -1,8 +1,28 @@
 import { Button } from "@base-ui/react/button";
 import { HeadContent, Link, Scripts, createRootRoute } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
+const darkMode = "(prefers-color-scheme: dark)";
+function subscribeTheme(notify: () => void) {
+  const media = window.matchMedia(darkMode);
+  media.addEventListener("change", notify);
+  return () => media.removeEventListener("change", notify);
+}
+function AppTheme() {
+  const dark = useSyncExternalStore(
+    subscribeTheme,
+    () => window.matchMedia(darkMode).matches,
+    () => false,
+  );
+  return (
+    <>
+      <meta name="theme-color" content={dark ? "#171622" : "#f7f7fc"} />
+      <link rel="manifest" href={dark ? "/manifest-dark.json" : "/manifest.json"} />
+    </>
+  );
+}
+
 export const Route = createRootRoute({
   head: () => ({
     meta: [
@@ -13,13 +33,13 @@ export const Route = createRootRoute({
         name: "description",
         content: "Food, sleep and the little moments. A shared family care journal.",
       },
-      { name: "theme-color", content: "#f7f7fc" },
+      { name: "color-scheme", content: "light dark" },
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-status-bar-style", content: "default" },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
-      { rel: "manifest", href: "/manifest.json" },
+
       { rel: "icon", type: "image/svg+xml", href: "/icon.svg" },
       { rel: "apple-touch-icon", href: "/icon-192.png" },
     ],
@@ -28,6 +48,7 @@ export const Route = createRootRoute({
     <html lang="en">
       <head>
         <HeadContent />
+        <AppTheme />
       </head>
       <body>
         {children}

@@ -3,12 +3,11 @@ import { Input } from "@base-ui/react/input";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   Baby,
-  CalendarDays,
-  ChartNoAxesColumn,
+  House,
   ChevronRight,
   CloudCheck,
   Download,
-  History,
+  Timeline,
   Milk,
   MoonStar,
   NotebookPen,
@@ -18,6 +17,7 @@ import {
   Scale,
   Search,
   Sun,
+  SlidersHorizontal,
   ToyBrick,
   UserRoundPlus,
 } from "lucide-react";
@@ -26,6 +26,7 @@ import type { FormEvent } from "react";
 
 import { Dropdown, Sheet } from "#/components/controls";
 import { FamilySettings, type Member } from "#/components/family";
+import { PeriodTrend } from "#/components/period-trend";
 import { useJournal } from "#/hooks/use-journal";
 import { authClient } from "#/lib/auth_client";
 import { babyAge } from "#/lib/child";
@@ -36,16 +37,15 @@ import {
   diaperTypes,
   feedTypes,
   weightGrams,
-  kinds,
   labels,
   matches,
   previousInterval,
   sleepViews,
-  summarize,
   validateDraft,
   overlappingSleep,
 } from "#/lib/events";
 import type { CareEvent, Kind } from "#/lib/events";
+import { feedChanges, insights } from "#/lib/insights";
 import { instant, localDate, localDay, namedZone } from "#/lib/time";
 export const Route = createFileRoute("/")({ component: Journal });
 const icons = {
@@ -56,11 +56,7 @@ const icons = {
   activity: <ToyBrick />,
   note: <NotebookPen />,
 };
-const tabs = [
-  { id: "today", icon: <CalendarDays />, label: "Today" },
-  { id: "history", icon: <History />, label: "History" },
-  { id: "reports", icon: <ChartNoAxesColumn />, label: "Reports" },
-];
+const menuKinds: Kind[] = ["food", "diaper", "weight", "sleep", "note", "activity"];
 const options = (values: string[]) => values.map((value) => ({ value, label: value }));
 const deviceZone = () => namedZone(Intl.DateTimeFormat().resolvedOptions().timeZone) ?? "UTC";
 const local = (ms: number) => localDate(ms, deviceZone());
@@ -197,7 +193,10 @@ function ChildJournal({
 }) {
   const journal = useJournal(member.user_id, child.id);
   const [adding, setAdding] = useState(false);
-  const [tab, setTab] = useState("today");
+  const [timeline, setTimeline] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
+  const [limit, setLimit] = useState(30);
   const author = member.label;
   const baby = child.name;
   const [editor, setEditor] = useState<CareEvent | null>(null);
@@ -238,14 +237,23 @@ function ChildJournal({
       window.removeEventListener("beforeinstallprompt", capture);
     };
   }, []);
-  const events = journal.events;
+  const birth = child.birthdate ? localDay(child.birthdate, deviceZone()).valueOf() : -Infinity;
+  const events = useMemo(
+    () => journal.events.filter((e) => e.start >= birth),
+    [journal.events, birth],
+  );
+  const changes = useMemo(() => feedChanges(events), [events]);
+  const stats = useMemo(() => insights(events, now, birth), [events, now, birth]);
+  const { last12, last24 } = stats;
   const sleeps = useMemo(() => sleepViews(events), [events]);
   const sleepMap = new Map(sleeps.map((s) => [s.event.id, s]));
   const active = sleeps.find((s) => s.end === null && !s.incomplete);
   const latestSleep = sleeps.at(-1);
   const latestWake = latestSleep?.end ?? null;
   const live = events.filter((e) => !e.deleted).sort((a, b) => b.start - a.start);
-  const lastWeight = live.find((e) => e.kind === "weight");
+  const weights = live.filter((e) => e.kind === "weight");
+  const [lastWeight, priorWeight] = weights;
+  const gain = priorWeight ? weightGrams(lastWeight) - weightGrams(priorWeight) : null;
   const lastFood = live.find((e) => e.kind === "food");
   const lastDiaper = live.find((e) => e.kind === "diaper");
   const startDay = local(now).startOf("day");
@@ -254,7 +262,24 @@ function ChildJournal({
     setSettings(false);
     setAdding(false);
   }
-  const endDay = startDay.clone().add(1, "day");
+  const extraFilters = !!(query || by || tag || from || to || sleepFilter);
+  function resetFilters() {
+    setQuery("");
+    setBy("");
+    setTag("");
+    setFrom("");
+    setTo("");
+    setSleepFilter("");
+    setAnyTag(false);
+  }
+  function openTimeline(category: string = "") {
+    resetFilters();
+    setShowFilters(false);
+    setLimit(30);
+    setKind(category);
+    setTimeline(true);
+    window.scrollTo(0, 0);
+  }
   const selectedTags = tag
     .split(",")
     .map((t) => t.trim().toLowerCase())
@@ -277,11 +302,6 @@ function ChildJournal({
           ? sleepMap.get(e.id)?.estimated
           : sleepMap.get(e.id)?.incomplete),
     );
-  const shown =
-    tab === "today"
-      ? live.filter((e) => e.start >= startDay.valueOf() && e.start < endDay.valueOf())
-      : filtered;
-  const totals = summarize(events, startDay.valueOf(), endDay.valueOf());
   const authors = [...new Set(live.map((e) => e.author))].sort();
   const tags = [...new Set(live.flatMap((e) => e.tags))].sort();
   function create(k: Kind) {
@@ -294,6 +314,7 @@ function ChildJournal({
   }
   async function save(event: CareEvent) {
     const normalized = validateDraft(event);
+    if (event.start < birth) throw new Error("Choose a date on or after the birthdate.");
     if (overlappingSleep(event, events))
       throw new Error(
         "This sleep overlaps another session. Record its wake-up first or correct the times.",
@@ -307,6 +328,9 @@ function ChildJournal({
       updatedAt: Date.now(),
       editedBy: author.trim(),
     });
+    setNow(Date.now());
+    if (timeline && !previous && (extraFilters || (kind && kind !== event.kind)))
+      openTimeline(event.kind);
     setEditor(null);
     if (
       event.kind === "food" &&
@@ -396,7 +420,7 @@ function ChildJournal({
         </div>
         <div className="greeting">
           <div>
-            <h1>{tabs.find((t) => t.id === tab)?.label}</h1>
+            <h1>{timeline ? "Timeline" : "Last 24 hours"}</h1>
             <span>{local(now).format("dddd, MMMM D")}</span>
           </div>
           <Button
@@ -440,408 +464,413 @@ function ChildJournal({
             </Button>
           </div>
         )}
-        {tab === "today" && (
-          <>
-            <div className="today-tools">
-              <section className="sleep-banner">
-                <div className="sleep-copy">
-                  <span className="eyebrow">
-                    {active
-                      ? "SLEEPING"
-                      : latestSleep?.incomplete
-                        ? "A LITTLE DETAIL MISSING"
-                        : "SLEEP"}
-                  </span>
-                  <h2>
-                    {active
-                      ? `Asleep for ${duration(now - active.event.start)}`
-                      : latestSleep?.incomplete
-                        ? "Wake-up time unknown"
-                        : latestWake !== null
-                          ? `Awake for ${duration(now - latestWake)}`
-                          : "No sleep logged"}
-                  </h2>
-                  <p>
-                    {active
-                      ? `Since ${time(active.event.start)} · logged by ${active.event.author}`
-                      : latestSleep?.incomplete
-                        ? "Tap the sleep entry below to fill in the gap."
-                        : latestWake !== null
-                          ? `Woke at ${time(latestWake)}${latestSleep?.estimated ? " · estimated from feeding" : ""}`
-                          : "Start a timer for the next nap."}
-                  </p>
-                </div>
-                <Button
-                  className="sleep-action"
-                  disabled={journal.syncing}
-                  onClick={() => {
-                    if (active)
-                      setEditor({
-                        ...active.event,
-                        end: Date.now(),
-                        endTimezone: deviceZone(),
-                      });
-                    else create("sleep");
-                  }}
-                >
-                  {active ? "Woke up" : "Fell asleep"}
-                  {active ? <Sun size={17} /> : <MoonStar size={17} />}
-                </Button>
-              </section>
-              <section className="quick-section">
-                <div className="section-heading">
-                  <h2>Quick log</h2>
-                </div>
-                <div className="quick-grid">
-                  {kinds.map((k) => (
-                    <Button
-                      key={k}
-                      className={`quick-card ${k}`}
-                      onClick={() => {
-                        if (k !== "sleep") return create(k);
-                        const past = fresh("sleep", author);
-                        setEditor({ ...past, end: past.start });
-                      }}
-                    >
-                      <span className="quick-icon">{icons[k]}</span>
-                      <strong>{k === "sleep" ? "Past sleep" : labels[k]}</strong>
-                      <span className="quick-meta">
-                        {k === "food"
-                          ? lastFood
-                            ? `${duration(now - lastFood.start)} ago`
-                            : "Log a feed"
-                          : k === "diaper"
-                            ? lastDiaper
-                              ? `${duration(now - lastDiaper.start)} ago`
-                              : "Pee or poo"
-                            : k === "weight"
-                              ? lastWeight
-                                ? `${lastWeight.amount} ${lastWeight.unit}`
-                                : "kg or g"
-                              : k === "activity"
-                                ? "Play & more"
-                                : k === "note"
-                                  ? "Add a note"
-                                  : "Set times"}
-                      </span>
-                      <Plus className="quick-plus" size={16} />
-                    </Button>
-                  ))}
-                </div>
-              </section>
-              <section className="daily-summary">
-                <div className="summary-title">
-                  <h2>Today so far</h2>
-                </div>
-                <div className="stat-grid">
-                  <div>
-                    <strong>
-                      {duration(totals.sleep)}
-                      {totals.estimated ? "*" : ""}
-                    </strong>
-                    <span>sleep logged</span>
-                  </div>
-                  <div>
-                    <strong>{totals.milk} mL</strong>
-                    <span>milk measured</span>
-                  </div>
-                  <div>
-                    <strong>{totals.feeds}</strong>
-                    <span>feeds</span>
-                  </div>
-                  <div>
-                    <strong>{totals.diapers}</strong>
-                    <span>diapers</span>
-                  </div>
-                </div>
-                <p className="breakdown">
-                  Breast milk {totals.breast} mL · Formula {totals.formula} mL
-                  {totals.unspecified > 0 && ` · Unspecified ${totals.unspecified} mL`} · Nursing{" "}
-                  {totals.nursing}
+        {!timeline ? (
+          <div className="today-tools">
+            <section className="sleep-banner">
+              <div className="sleep-copy">
+                <span className="eyebrow">
+                  {active
+                    ? "SLEEPING"
+                    : latestSleep?.incomplete
+                      ? "A LITTLE DETAIL MISSING"
+                      : "SLEEP"}
+                </span>
+                <h2>
+                  {active
+                    ? `Asleep for ${duration(now - active.event.start)}`
+                    : latestSleep?.incomplete
+                      ? "Wake-up time unknown"
+                      : latestWake !== null
+                        ? `Awake for ${duration(now - latestWake)}`
+                        : "No sleep logged"}
+                </h2>
+                <p>
+                  {active
+                    ? `Since ${time(active.event.start)} · logged by ${active.event.author}`
+                    : latestSleep?.incomplete
+                      ? "Open sleep history to add a wake-up time."
+                      : latestWake !== null
+                        ? `Woke at ${time(latestWake)}${latestSleep?.estimated ? " · estimated from feeding" : ""}`
+                        : "Start a timer for the next nap."}
                 </p>
-                <p className="breakdown">
-                  Pee {totals.pee} · Poo {totals.poo} · Mixed diapers count in both
-                </p>
-                {(totals.estimated || totals.incomplete > 0) && (
-                  <p className="small">
-                    {totals.estimated ? "* Includes estimated sleep. " : ""}
-                    {totals.incomplete > 0
-                      ? `${totals.incomplete} open or incomplete session(s) excluded from sleep total.`
-                      : ""}
-                  </p>
-                )}
-              </section>
-            </div>
-          </>
-        )}
-        {tab !== "today" && (
-          <details className="filter-panel">
-            <summary>Search, filters & export · {filtered.length} entries</summary>
-            <label className="search-label">
-              <span>
-                <Search size={19} />
-              </span>
-              <Input
-                aria-label="Search entries"
-                placeholder="Search notes, foods, activities…"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            </label>
-            <div className="filter-grid">
-              <label>
-                Category
-                <Dropdown
-                  label="Category"
-                  value={kind}
-                  change={setKind}
-                  items={[
-                    { value: "", label: "All moments" },
-                    ...kinds.map((value) => ({ value, label: labels[value] })),
-                  ]}
-                />
-              </label>
-              <label>
-                Logged by
-                <Dropdown
-                  label="Logged by"
-                  value={by}
-                  change={setBy}
-                  items={[{ value: "", label: "Everyone" }, ...options(authors)]}
-                />
-              </label>
-              <label>
-                From
-                <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-              </label>
-              <label>
-                Through
-                <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-              </label>
-              <label>
-                Tags
-                <Input
-                  placeholder="fussy, spit-up"
-                  value={tag}
-                  onChange={(e) => setTag(e.target.value)}
-                  list="tag-list"
-                />
-              </label>
-              <label>
-                Sleep details
-                <Dropdown
-                  label="Sleep details"
-                  value={sleepFilter}
-                  change={setSleepFilter}
-                  items={[
-                    { value: "", label: "All entries" },
-                    { value: "estimated", label: "Estimated wake-ups" },
-                    { value: "incomplete", label: "Unknown wake-ups" },
-                  ]}
-                />
-              </label>
-            </div>
-            <label className="checkbox">
-              <Input
-                type="checkbox"
-                checked={anyTag}
-                onChange={(e) => setAnyTag(e.target.checked)}
-              />
-              Match any selected tag
-            </label>
-            <div className="filter-footer">
-              <span>{filtered.length} matching entries</span>
-              <Button className="text-button" onClick={download}>
-                Export CSV ↓
-              </Button>
-            </div>
-          </details>
-        )}
-        {tab === "reports" && (
-          <section className="report-list">
-            <WeightTrend
-              edit={setEditor}
-              entries={filtered.filter((e) => e.kind === "weight").reverse()}
-            />
-            <div className="section-heading">
-              <h2>Last seven days</h2>
-              <span>Current filters</span>
-            </div>
-            {Array.from({ length: 7 }, (_, i) => {
-              const d = startDay.clone().subtract(i, "days");
-              const end = d.clone().add(1, "day");
-              const s = summarize(
-                events,
-                d.valueOf(),
-                end.valueOf(),
-                (e) =>
-                  matches(e, filters) &&
-                  (!sleepFilter ||
-                    (sleepFilter === "estimated"
-                      ? sleepMap.get(e.id)?.estimated === true
-                      : sleepMap.get(e.id)?.incomplete === true)),
-              );
-              return (
-                <div className="report-row" key={i}>
-                  <strong>{d.format("ddd, MMM D")}</strong>
-                  <span>
-                    ☾ {duration(s.sleep)}
-                    {s.estimated ? "*" : ""}
-                  </span>
-                  <span>
-                    {s.feeds} feeds · {s.milk} mL
-                  </span>
-                  <span>
-                    {s.diapers} diapers · {s.pee} pee · {s.poo} poo
-                  </span>
-                </div>
-              );
-            })}
-            <p className="small">
-              * Estimated sleep. Open sessions are excluded. Current filters apply to this overview,
-              the detailed list and CSV.
-            </p>
-          </section>
-        )}
-        <section className="timeline">
-          <div className="section-heading">
-            <h2>
-              {tab === "today" ? "Today's timeline" : "Your journal"}
-              <span className="count">{shown.length}</span>
-            </h2>
-            {tab === "today" && (
+              </div>
               <Button
-                className="text-button"
+                className="sleep-action"
+                disabled={journal.syncing}
                 onClick={() => {
-                  setTab("history");
-                  window.scrollTo(0, 0);
+                  if (active)
+                    setEditor({
+                      ...active.event,
+                      end: Date.now(),
+                      endTimezone: deviceZone(),
+                    });
+                  else create("sleep");
                 }}
               >
-                View all <ChevronRight size={16} />
+                {active ? "Woke up" : "Fell asleep"}
+                {active ? <Sun size={17} /> : <MoonStar size={17} />}
               </Button>
-            )}
-          </div>
-          {!journal.loaded ? (
-            <p className="empty">Loading your journal…</p>
-          ) : shown.length === 0 ? (
-            <div className="empty">
-              <span>✧</span>
-              <h3>{tab === "today" ? "No entries yet today" : "No matching entries"}</h3>
-              <p>
-                {tab === "today"
-                  ? "Log a feed, nap, or note to start today’s timeline."
-                  : "Try a different search or clear a filter."}
-              </p>
+              <Button className="sleep-link" onClick={() => openTimeline("sleep")}>
+                <MoonStar size={17} />
+                {duration(last24.sleep)} sleep{last24.estimated ? " (est.)" : ""} · Last 24h{" "}
+                <ChevronRight size={16} />
+              </Button>
+            </section>
+            <div className="snapshots">
+              <Button className="snapshot food" onClick={() => openTimeline("food")}>
+                <span className="quick-icon">{icons.food}</span>
+                <span>
+                  <strong>Milk &amp; food</strong>
+                  <span>
+                    {last24.feeds} {last24.feeds === 1 ? "feed" : "feeds"}
+                    {lastFood && ` · Last ${duration(now - lastFood.start)} ago`}
+                  </span>
+                </span>
+                <span className="metric">
+                  {last24.averageMilk === null ? "No volume" : last24.milk + " mL"}
+                  {last24.averageMilk !== null && <small>{last24.averageMilk} mL avg</small>}
+                </span>
+                <ChevronRight size={17} />
+              </Button>
+              <Button className="snapshot diaper" onClick={() => openTimeline("diaper")}>
+                <span className="quick-icon">{icons.diaper}</span>
+                <span>
+                  <strong>Diaper</strong>
+                  <span>
+                    {lastDiaper ? `Last ${duration(now - lastDiaper.start)} ago` : "None logged"}
+                  </span>
+                </span>
+                <span className="metric">
+                  {last24.pee} pee · {last24.poo} poo
+                  <small>
+                    12h · {last12.pee} pee · {last12.poo} poo
+                  </small>
+                </span>
+                <ChevronRight size={17} />
+              </Button>
+              <Button className="snapshot weight" onClick={() => openTimeline("weight")}>
+                <span className="quick-icon">{icons.weight}</span>
+                <span>
+                  <strong>Weight</strong>
+                  <span>
+                    {lastWeight
+                      ? `Latest · ${local(lastWeight.start).format("MMM D")}`
+                      : "No measurements"}
+                  </span>
+                </span>
+                {lastWeight ? (
+                  <span className="metric">
+                    {weightGrams(lastWeight) / 1000} kg
+                    {gain !== null && (
+                      <small>
+                        {gain > 0 ? "+" : ""}
+                        {gain} g since {local(priorWeight.start).format("MMM D")}
+                      </small>
+                    )}
+                  </span>
+                ) : (
+                  <span />
+                )}
+                <ChevronRight size={17} />
+              </Button>
             </div>
-          ) : (
-            shown.map((e) => {
-              const s = sleepMap.get(e.id);
-              const interval = previousInterval(e, events);
-              const pending = journal.pending.find((p) => p.event.id === e.id);
-              return (
-                <article className="event-row" key={e.id}>
-                  <div className="event-time">
-                    {time(e.start)}
-                    {tab !== "today" && <small>{local(e.start).format("MMM D")}</small>}
-                  </div>
-                  <span className={`event-icon ${e.kind}`}>{icons[e.kind]}</span>
-                  <div className="event-content">
-                    <Button className="event-open" onClick={() => setEditor({ ...e })}>
-                      <strong>
-                        {e.title || labels[e.kind]}
-                        {detail(e) && ` · ${detail(e)}`}
-                      </strong>
-                      <span>
-                        {e.author} ·{" "}
-                        {e.kind === "sleep"
-                          ? s?.end !== null && s?.end !== undefined
-                            ? `${duration(s.end - e.start)}${s.estimated ? " · estimated" : ""}`
-                            : s?.incomplete
-                              ? "Wake-up unknown"
-                              : "Sleeping"
-                          : e.end !== null
-                            ? duration(e.end - e.start)
-                            : "Logged"}
-                        {e.amount !== null &&
-                        (e.kind === "weight" ||
-                          (e.kind === "food" && !["nursing", "solids"].includes(e.foodType)))
-                          ? ` · ${e.amount} ${e.unit}`
-                          : ""}
-                        {pending ? " · pending" : ""}
-                      </span>
-                    </Button>
-                    {e.notes && <p>{e.notes}</p>}
-                    {s?.estimated && (
-                      <p className="estimate">
-                        Wake-up estimated at {time(s.end!)} from {s.source?.author}'s feeding. Tap
-                        to adjust.
-                      </p>
-                    )}
-                    {interval !== null && (e.kind === "food" || e.kind === "diaper") && (
-                      <p className="interval">
-                        {duration(interval)} since previous {labels[e.kind].toLowerCase()} entry
-                      </p>
-                    )}
-                    <div className="tags">
-                      {e.tags.map((t) => (
-                        <Button
-                          key={t}
-                          onClick={() => {
-                            setTag(t);
-                            setTab("history");
-                          }}
-                        >
-                          #{t}
-                        </Button>
-                      ))}
-                    </div>
-                    {pending?.conflict && (
-                      <div className="error">
-                        {pending.conflict}
-                        <Button
-                          className="text-button"
-                          onClick={() => {
-                            if (
-                              window.confirm(
-                                "Discard this phone's pending change and use the latest shared entry?",
-                              )
-                            )
-                              void journal.discard(e.id);
-                          }}
-                        >
-                          Use latest shared entry
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                  <Button
-                    className="entry-more"
-                    onClick={() => setEditor({ ...e })}
-                    aria-label={`Edit ${labels[e.kind]} at ${time(e.start)}`}
-                  >
-                    <ChevronRight size={18} />
+          </div>
+        ) : (
+          <>
+            <div className="timeline-controls">
+              <Dropdown
+                label="Category"
+                value={kind}
+                change={(v) => {
+                  setLimit(30);
+                  setKind(v);
+                  setSleepFilter("");
+                }}
+                items={[
+                  { value: "", label: "All entries" },
+                  ...menuKinds.map((value) => ({ value, label: labels[value] })),
+                ]}
+              />
+              <Button
+                className="text-button"
+                aria-expanded={showFilters}
+                onClick={() => setShowFilters(!showFilters)}
+                aria-label="Search, filters and export"
+              >
+                <SlidersHorizontal size={17} />
+                {extraFilters ? "Filtered" : "Filters"}
+              </Button>
+              {extraFilters && (
+                <Button className="text-button" onClick={resetFilters}>
+                  Clear
+                </Button>
+              )}
+            </div>
+            {showFilters && (
+              <section className="filter-panel" aria-label="Search, filters and export">
+                <label className="search-label">
+                  <span>
+                    <Search size={19} />
+                  </span>
+                  <Input
+                    aria-label="Search entries"
+                    placeholder="Search notes, foods, activities…"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                </label>
+                <div className="filter-grid">
+                  <label>
+                    Logged by
+                    <Dropdown
+                      label="Logged by"
+                      value={by}
+                      change={setBy}
+                      items={[{ value: "", label: "Everyone" }, ...options(authors)]}
+                    />
+                  </label>
+                  <label>
+                    From
+                    <Input
+                      type="date"
+                      min={child.birthdate ?? undefined}
+                      value={from}
+                      onChange={(e) => setFrom(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Through
+                    <Input
+                      type="date"
+                      min={child.birthdate ?? undefined}
+                      value={to}
+                      onChange={(e) => setTo(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Tags
+                    <Input
+                      placeholder="fussy, spit-up"
+                      value={tag}
+                      onChange={(e) => setTag(e.target.value)}
+                      list="tag-list"
+                    />
+                  </label>
+                  <label>
+                    Sleep details
+                    <Dropdown
+                      label="Sleep details"
+                      value={sleepFilter}
+                      change={setSleepFilter}
+                      items={[
+                        { value: "", label: "All entries" },
+                        { value: "estimated", label: "Estimated wake-ups" },
+                        { value: "incomplete", label: "Unknown wake-ups" },
+                      ]}
+                    />
+                  </label>
+                </div>
+                <label className="checkbox">
+                  <Input
+                    type="checkbox"
+                    checked={anyTag}
+                    onChange={(e) => setAnyTag(e.target.checked)}
+                  />
+                  Match any selected tag
+                </label>
+                <div className="filter-footer">
+                  <span>{filtered.length} matching entries</span>
+                  <Button className="text-button" onClick={download}>
+                    Export CSV ↓
                   </Button>
-                </article>
-              );
-            })
-          )}
-        </section>
+                </div>
+              </section>
+            )}
+            {kind === "weight" && filtered.length > 0 && (
+              <WeightTrend entries={filtered.slice().reverse()} />
+            )}
+            {!extraFilters && (kind === "food" || kind === "diaper" || kind === "sleep") && (
+              <PeriodTrend
+                key={kind}
+                kind={kind}
+                stats={stats}
+                sleeps={sleeps}
+                zone={deviceZone()}
+              />
+            )}
+            <section className="timeline">
+              <div className="section-heading">
+                <h2>
+                  Entries <span className="count">{filtered.length}</span>
+                </h2>
+              </div>
+              {!journal.loaded ? (
+                <p className="empty">Loading your journal…</p>
+              ) : filtered.length === 0 ? (
+                <div className="empty">
+                  <h3>No entries here yet</h3>
+                  <p>
+                    {extraFilters
+                      ? "Try a different search or clear a filter."
+                      : "Use the + button to add an entry."}
+                  </p>
+                </div>
+              ) : (
+                filtered.slice(0, limit).map((e) => {
+                  const s = sleepMap.get(e.id);
+                  const interval =
+                    e.kind === "food" || e.kind === "diaper" ? previousInterval(e, events) : null;
+                  const delta = changes.get(e.id);
+                  const pending = journal.pending.find((p) => p.event.id === e.id);
+                  return (
+                    <article className="event-row" key={e.id}>
+                      <div className="event-time">
+                        {time(e.start)}
+                        <small>{local(e.start).format("MMM D")}</small>
+                      </div>
+                      <span className={`event-icon ${e.kind}`}>{icons[e.kind]}</span>
+                      <div className="event-content">
+                        <Button className="event-open" onClick={() => setEditor({ ...e })}>
+                          <strong>
+                            {e.title || labels[e.kind]}
+                            {detail(e) && ` · ${detail(e)}`}
+                          </strong>
+                          <span>
+                            {e.author} ·{" "}
+                            {e.kind === "sleep"
+                              ? s?.end !== null && s?.end !== undefined
+                                ? `${duration(s.end - e.start)} · Woke ${time(s.end)}${s.estimated ? " · estimated" : ""}`
+                                : s?.incomplete
+                                  ? "Wake-up unknown"
+                                  : "Sleeping"
+                              : e.end !== null
+                                ? duration(e.end - e.start)
+                                : "Logged"}
+                            {e.amount !== null &&
+                            (e.kind === "weight" ||
+                              (e.kind === "food" && !["nursing", "solids"].includes(e.foodType)))
+                              ? ` · ${e.amount} ${e.unit}`
+                              : ""}
+                            {pending ? " · pending" : ""}
+                          </span>
+                        </Button>
+                        {e.notes && <p>{e.notes}</p>}
+                        {s?.estimated && (
+                          <p className="estimate">
+                            Wake-up estimated at {time(s.end!)} from {s.source?.author}'s feeding.
+                            Tap to adjust.
+                          </p>
+                        )}
+                        {interval !== null && (e.kind === "food" || e.kind === "diaper") && (
+                          <p className="interval">
+                            {duration(interval)} since last {e.kind === "food" ? "feed" : "diaper"}
+                            {delta !== undefined &&
+                              ` · ${delta > 0 ? "+" : ""}${delta} mL vs last measured feed`}
+                          </p>
+                        )}
+                        <div className="tags">
+                          {e.tags.map((t) => (
+                            <Button
+                              key={t}
+                              onClick={() => {
+                                setTag(t);
+                                window.scrollTo(0, 0);
+                              }}
+                            >
+                              #{t}
+                            </Button>
+                          ))}
+                        </div>
+                        {pending?.conflict && (
+                          <div className="error">
+                            {pending.conflict}
+                            <Button
+                              className="text-button"
+                              onClick={() => {
+                                if (
+                                  window.confirm(
+                                    "Discard this phone's pending change and use the latest shared entry?",
+                                  )
+                                )
+                                  void journal.discard(e.id);
+                              }}
+                            >
+                              Use latest shared entry
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                      <Button
+                        className="entry-more"
+                        onClick={() => setEditor({ ...e })}
+                        aria-label={`Edit ${labels[e.kind]} at ${time(e.start)}`}
+                      >
+                        <ChevronRight size={18} />
+                      </Button>
+                    </article>
+                  );
+                })
+              )}
+              {limit < filtered.length && (
+                <Button className="text-button" onClick={() => setLimit(limit + 30)}>
+                  Show more entries
+                </Button>
+              )}
+            </section>
+          </>
+        )}
       </main>
       <nav className="bottom-nav" aria-label="Main navigation">
-        {tabs.map(({ id, icon, label }) => (
-          <Button
-            key={id}
-            aria-current={tab === id ? "page" : undefined}
-            onClick={() => {
-              setTab(id);
-              window.scrollTo(0, 0);
-            }}
-          >
-            {icon}
-            {label}
-          </Button>
-        ))}
+        <Button
+          aria-label="Home"
+          title="Home"
+          aria-current={!timeline ? "page" : undefined}
+          onClick={() => {
+            setTimeline(false);
+            window.scrollTo(0, 0);
+          }}
+        >
+          <House />
+        </Button>
+        <Button
+          aria-label="Timeline"
+          title="Timeline"
+          aria-current={timeline ? "page" : undefined}
+          onClick={() => openTimeline()}
+        >
+          <Timeline />
+        </Button>
+        <Button
+          className="add-trigger"
+          aria-label="Add entry"
+          aria-haspopup="dialog"
+          aria-expanded={menu}
+          title="Add entry"
+          onClick={() => setMenu(true)}
+        >
+          <Plus />
+        </Button>
       </nav>
+      {menu && (
+        <Sheet title="Add entry" close={() => setMenu(false)} dismissible>
+          <div className="add-list">
+            {menuKinds.map((k) => (
+              <Button
+                key={k}
+                className={k}
+                onClick={() => {
+                  setMenu(false);
+                  create(k);
+                }}
+              >
+                <span className="quick-icon">{icons[k]}</span>
+                {labels[k]}
+                <ChevronRight size={17} />
+              </Button>
+            ))}
+          </div>
+        </Sheet>
+      )}
       <datalist id="tag-list">
         {tags.map((t) => (
           <option key={t} value={t} />
@@ -904,22 +933,9 @@ function ChildJournal({
     </div>
   );
 }
-function WeightTrend({ entries, edit }: { entries: CareEvent[]; edit: (e: CareEvent) => void }) {
+function WeightTrend({ entries }: { entries: CareEvent[] }) {
   const first = entries[0],
-    last = entries.at(-1);
-  const heading = (
-    <div className="section-heading">
-      <h2>Weight over time</h2>
-      <span>Current filters</span>
-    </div>
-  );
-  if (!last)
-    return (
-      <>
-        {heading}
-        <p>No weights in this view.</p>
-      </>
-    );
+    last = entries[entries.length - 1];
   const values = entries.map(weightGrams);
   const min = Math.min(...values),
     max = Math.max(...values);
@@ -931,7 +947,7 @@ function WeightTrend({ entries, edit }: { entries: CareEvent[]; edit: (e: CareEv
   const date = (e: CareEvent) => local(e.start).format("MMM D, YYYY");
   return (
     <section className="trend">
-      {heading}
+      <h2>Weight over time</h2>
       <strong>{weightGrams(last) / 1000} kg</strong> · {date(last)}
       {entries.length === 1 ? (
         <p>Add another weight to see the change.</p>
@@ -968,22 +984,6 @@ function WeightTrend({ entries, edit }: { entries: CareEvent[]; edit: (e: CareEv
               {date(last)} · {values.at(-1)} g
             </span>
           </div>
-          <details>
-            <summary>View measurements</summary>
-            {entries
-              .slice()
-              .reverse()
-              .map((e) => (
-                <Button className="measurement-row" key={e.id} onClick={() => edit(e)}>
-                  <span>
-                    {date(e)} · {time(e.start)}
-                  </span>
-                  <span>
-                    {e.amount} {e.unit} ↗
-                  </span>
-                </Button>
-              ))}
-          </details>
         </>
       )}
     </section>

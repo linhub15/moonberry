@@ -1,0 +1,111 @@
+import { expect, it } from "vitest";
+
+import type { CareEvent } from "./events";
+import { insights, feedChanges } from "./insights";
+
+const hour = 3_600_000;
+const now = Date.UTC(2026, 10, 1, 13);
+const ago = (hours: number) => now - hours * hour;
+function entry(kind: CareEvent["kind"], hours: number, fields: Partial<CareEvent> = {}) {
+  return {
+    id: crypto.randomUUID(),
+    kind,
+    start: ago(hours),
+    end: null,
+    amount: null,
+    ...fields,
+  } as CareEvent;
+}
+
+it("clips the oldest period at birth, without a day before birth or duplicate boundaries", () => {
+  const { last12, last24, periods } = insights(
+    [
+      entry("diaper", 0, { diaperType: "mixed" }),
+      entry("diaper", 12, { diaperType: "dirty" }),
+      entry("diaper", 24, { diaperType: "wet" }),
+      entry("diaper", 25, { diaperType: "dry" }),
+      entry("diaper", 26, { diaperType: "mixed" }),
+      entry("diaper", -1, { diaperType: "wet" }),
+      entry("diaper", 1, { diaperType: "mixed", deleted: true }),
+    ],
+    now,
+    ago(25),
+  );
+  expect(periods).toHaveLength(2);
+  expect(last12).toMatchObject({ pee: 1, poo: 2, diapers: 2 });
+  expect(last24).toMatchObject({ pee: 2, poo: 2, diapers: 3, partial: false });
+  expect(periods[1]).toMatchObject({ from: ago(25), to: ago(24), partial: true, diapers: 1 });
+  expect(insights([], now, ago(24)).periods).toHaveLength(1);
+  expect(insights([], now, -Infinity).periods).toHaveLength(7);
+});
+
+it("counts all feeds but averages only measured milk after converting to mL", () => {
+  const { last24, last12 } = insights(
+    [
+      entry("food", 1, { foodType: "nursing" }),
+      entry("food", 2, { foodType: "solids" }),
+      entry("food", 3, { foodType: "bottle" }),
+      entry("food", 13, { foodType: "breast", amount: 30, unit: "mL" }),
+      entry("food", 14, { foodType: "formula", amount: 2, unit: "fl oz" }),
+    ],
+    now,
+    -Infinity,
+  );
+  expect(last12).toMatchObject({ averageMilk: null, nursing: 1, feeds: 3 });
+  expect(last24).toMatchObject({ averageMilk: 45, feeds: 5, milk: 89, breast: 30, formula: 59 });
+});
+
+it("splits sleep across windows, including elapsed active sleep and estimated wakes", () => {
+  const { periods, last24 } = insights(
+    [
+      entry("sleep", 26, { end: ago(23) }),
+      entry("sleep", 9),
+      entry("food", 5, { foodType: "nursing" }),
+      entry("sleep", 3),
+      entry("food", 1, { foodType: "nursing", fedAsleep: true }),
+    ],
+    now,
+    ago(27),
+  );
+  expect(last24).toMatchObject({
+    sleep: 8 * hour,
+    longest: 4 * hour,
+    ongoing: true,
+    wakes: 2,
+    estimated: true,
+  });
+  expect(periods[1]).toMatchObject({
+    sleep: 2 * hour,
+    longest: 2 * hour,
+    wakes: 0,
+    ongoing: false,
+    estimated: false,
+  });
+});
+
+it("does not restart an unknown sleep after its wake evidence was removed", () => {
+  const { last24 } = insights(
+    [entry("sleep", 5), entry("food", 3, { deleted: true, wasWakeEvidence: true })],
+    now,
+    ago(8),
+  );
+  expect(last24).toMatchObject({
+    sleep: 0,
+    ongoing: false,
+    wakes: 0,
+    incomplete: 1,
+    partial: true,
+  });
+});
+
+it("compares measured feeds across units, skipping nursing and deleted entries", () => {
+  const first = entry("food", 5, { foodType: "formula", amount: 2, unit: "fl oz" });
+  const next = entry("food", 1, { foodType: "breast", amount: 80, unit: "mL" });
+  const values = feedChanges([
+    next,
+    entry("food", 2, { foodType: "nursing" }),
+    entry("food", 3, { foodType: "formula", amount: 100, deleted: true }),
+    first,
+  ]);
+  expect([...values]).toEqual([[next.id, 21]]);
+});
