@@ -57,9 +57,9 @@ export default {
       allowTokenExchangeGrant: false,
       clientIdMetadataDocumentEnabled: false,
       apiHandler: {
-        fetch(req: Request, bindings: Bindings, context: unknown) {
+        fetch(req: Request, _bindings: Bindings, context: unknown) {
           const { auth, props } = context as { auth: OAuthResourceAuth; props: Access };
-          return serve(req, bindings, auth, props);
+          return serve(req, auth, props);
         },
       },
       defaultHandler: { fetch: connections },

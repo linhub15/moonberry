@@ -170,71 +170,99 @@ for (const write of [false, true]) {
     assert.equal(JSON.parse(result.content[0].text).timezone, "America/Edmonton");
   }
   const notes = "Temporary MCP test " + crypto.randomUUID();
-  const proposal = await client.callTool({ name: "log_event", arguments: { kind: "note", notes } });
-  assert.equal(!!proposal.isError, !write);
-  let review;
-  if (write) {
-    const sleep = await client.callTool({
-      name: "start_sleep",
-      arguments: { start: "2026-12-15T13:30" },
+  const create = { kind: "note", notes, requestId: crypto.randomUUID() };
+  async function call(name, args) {
+    const response = await client.callTool({ name, arguments: args });
+    assert(!response.isError, name + " failed");
+    const { result } = JSON.parse(response.content[0].text);
+    assert.equal(result.status, "saved");
+    assert(!result.reviewUrl);
+    assert.equal(result.event.source, "mcp");
+    return result.event;
+  }
+  async function rejected(name, args) {
+    const result = await client.callTool({ name, arguments: args });
+    assert(result.isError, name + " should be rejected");
+  }
+  async function cleanup(event) {
+    assert.equal(event.notes, notes);
+    const data = json({
+      expectedRevision: event.revision,
+      event: {
+        ...event,
+        start: Date.parse(event.start),
+        end: event.end === null ? null : Date.parse(event.end),
+        deleted: true,
+        mutationId: crypto.randomUUID(),
+        foodType: "",
+        side: "",
+        diaperType: "",
+        unit: "",
+        amount: null,
+      },
     });
-    assert(!sleep.isError);
-    const discard = new URL(JSON.parse(sleep.content[0].text).result.reviewUrl);
-    const preview = await check(discard.pathname + discard.search, { headers });
-    assert.match(await preview.text(), /<time datetime="2026-12-15T19:30:00.000Z">/);
-    await check(discard.pathname + discard.search, post({ cancel: "" }, cookie));
-    await check(discard.pathname + discard.search, { headers }, 404);
-    const missing = await client.callTool({
-      name: "end_sleep",
-      arguments: { id: crypto.randomUUID(), revision: 1 },
+    await check("/api/events", {
+      ...data,
+      headers: {
+        ...data.headers,
+        ...headers,
+        "X-Moonberry-User": member.user_id,
+        "X-Moonberry-Child": child,
+      },
     });
-    assert(missing.isError);
-    const url = new URL(JSON.parse(proposal.content[0].text).result.reviewUrl);
-    review = url.pathname + url.search;
-    assert.equal((await check(review, { headers })).headers.get("referrer-policy"), "same-origin");
-    await check(review, { method: "POST", headers, body: new URLSearchParams({ save: "" }) }, 403);
+  }
+  if (!write) await rejected("log_event", create);
+  else {
+    await rejected("end_sleep", { id: crypto.randomUUID(), revision: 1 });
+    await rejected("log_event", { kind: "note", notes, start: "2099-12-15T13:30" });
     if (process.env.TEST_WRITE === "1") {
-      await check(review, post({ save: "" }, cookie));
-      const list = await client.callTool({
-        name: "list_events",
-        arguments: { ...range, to: new Date().toISOString(), kind: "note", query: notes },
+      let note = await call("log_event", create);
+      try {
+        assert.equal(note.id, create.requestId);
+        const retry = await call("log_event", create);
+        assert.deepEqual(retry, note);
+        await rejected("log_event", { ...create, title: "Different entry" });
+        const edit = { id: note.id, revision: note.revision, changes: { title: "Edited test" } };
+        note = await call("update_event", edit);
+        assert.equal(note.revision, 2);
+        await rejected("update_event", edit);
+        const list = await client.callTool({
+          name: "list_events",
+          arguments: {
+            ...range,
+            to: new Date(Date.now() + 1000).toISOString(),
+            kind: "note",
+            query: notes,
+          },
+        });
+        const entries = JSON.parse(list.content[0].text).result.entries;
+        assert.equal(entries.length, 1);
+        assert.equal(entries[0].title, "Edited test");
+      } finally {
+        await cleanup(note);
+      }
+      let sleep = await call("start_sleep", {
+        notes,
+        start: "2026-12-15T11:51:45",
+        timezone: "America/Resolute",
+        requestId: crypto.randomUUID(),
       });
-      const event = JSON.parse(list.content[0].text).result.entries[0];
-      assert.equal(event?.notes, notes);
-      assert.equal(event.source, "mcp");
-      assert.equal(event.timezone, "America/Edmonton");
-      const update = await client.callTool({
-        name: "update_event",
-        arguments: { id: event.id, revision: event.revision, changes: { notes: "Edited test" } },
-      });
-      assert(!update.isError);
-      const editUrl = new URL(JSON.parse(update.content[0].text).result.reviewUrl);
-      review = editUrl.pathname + editUrl.search;
-      const cleanup = json({
-        expectedRevision: event.revision,
-        event: {
-          ...event,
-          start: Date.parse(event.start),
-          deleted: true,
-          mutationId: crypto.randomUUID(),
-          timezone: "UTC",
-          foodType: "",
-          side: "",
-          diaperType: "",
-          unit: "",
-          amount: null,
-        },
-      });
-      await check("/api/events", {
-        ...cleanup,
-        headers: {
-          ...cleanup.headers,
-          ...headers,
-          "X-Moonberry-User": member.user_id,
-          "X-Moonberry-Child": child,
-        },
-      });
-      await check(review, post({ save: "" }, cookie), 409);
+      try {
+        const target = { id: sleep.id, revision: sleep.revision };
+        await rejected("end_sleep", { ...target, end: "2026-12-15T11:00" });
+        sleep = await call("end_sleep", {
+          ...target,
+          end: "2026-12-15T13:30",
+          timezone: "America/Edmonton",
+        });
+        assert.equal(sleep.end, "2026-12-15T13:30:00.000-06:00");
+        assert.equal(sleep.timezone, "America/Resolute");
+        assert.equal(sleep.endTimezone, "America/Edmonton");
+        await rejected("end_sleep", { ...target, revision: sleep.revision });
+      } finally {
+        await cleanup(sleep);
+      }
+      console.log("All four direct writes, retries, local wake time and conflicts passed");
     }
   }
   await client.close();
@@ -248,9 +276,9 @@ for (const write of [false, true]) {
   assert(grant);
   await check("/connections", post({ revoke: grant }, cookie), 303);
   await check("/mcp", { headers: auth }, 401);
-  if (review) await check(review, { headers }, 404);
+
   console.log(
-    write ? "Write review and revocation passed" : "Read-only scope and revocation passed",
+    write ? "Write permissions and revocation passed" : "Read-only scope and revocation passed",
   );
 }
 await check("/api/auth/sign-out", { ...json({}), headers: { ...json({}).headers, ...headers } });

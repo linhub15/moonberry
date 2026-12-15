@@ -42,7 +42,7 @@ Local and production databases are separate. Historical PostgreSQL starter migra
 
 The Worker serves Streamable HTTP at `/mcp`. Each OAuth connection belongs to one parent and one selected child. Read access includes the full journal, including notes. Only authorize a client you trust with that data. Disconnect it under **Household settings > Connected apps**. Disconnecting blocks future requests. It cannot recall data the client has already received.
 
-For local testing, run migrations through 0004 and start the app on `http://localhost:3000`. For remote use, follow the deployment steps above, including the 0003 migration precautions. Apply 0004 before deploying. Set `BETTER_AUTH_URL` to the exact public origin. The Worker needs a dedicated `OAUTH_KV` namespace for OAuth state and temporary proposals. The production namespace ID is pinned in `wrangler.jsonc`. Local development uses emulated storage. For another deployment, create a separate namespace and update its ID before deploying.
+For local testing, run migrations through 0004 and start the app on `http://localhost:3000`. For remote use, follow the deployment steps above, including the 0003 migration precautions. Apply 0004 before deploying. Set `BETTER_AUTH_URL` to the exact public origin. The Worker needs a dedicated `OAUTH_KV` namespace for OAuth state. The production namespace ID is pinned in `wrangler.jsonc`. Local development uses emulated storage. For another deployment, create a separate namespace and update its ID before deploying.
 
 ### Codex
 
@@ -66,12 +66,13 @@ For MCP, use local ISO date and time with a named zone such as `{"end":"2026-12-
 
 New connections use the time zone of the browser that authorized them. Existing connections use the parent's latest available journal zone. Check `get_current_status` for the default zone and current local time. Pass `timezone` to override it when travelling. For an existing sleep, the start zone is a fallback if no other zone is available.
 
-### Permissions and review
+### Permissions and direct writes
 
 - Read access provides `get_current_status`, `list_events`, `get_daily_summary`, `get_sleep_report` and `get_feeding_report`. Reports use inclusive start and exclusive end timestamps. Supply both local midnights for a day. Milk is reported in mL and sleep duration in milliseconds.
-- Clients requesting only `journal:read` get read access. For proposed changes request both scopes and check **Allow proposed changes** during consent. Reconnect if you need to change permissions or select a different child.
-- `log_event`, `start_sleep`, `end_sleep` and `update_event` return a ten-minute review link. Open it as the same parent and choose **Save entry** or **Discard**. Only saving writes to the journal. Review times use the browser’s local time zone, with the connection or event zone as the fallback when JavaScript is disabled. There is no delete tool.
-- Tokens last one hour. Refresh and connection access end within 30 days. OAuth uses authorization codes with S256 PKCE. D1 checks the live connection and household membership on every call. [KV propagation](https://developers.cloudflare.com/kv/concepts/how-kv-works/) may delay newly issued credentials or review links across regions.
+- Clients requesting only `journal:read` get read access. For direct writes request both scopes and check **Allow direct writes** during consent. Reconnect if you need to change permissions or select a different child.
+- All connections with `journal:write` can immediately add and edit entries in the selected journal. This includes existing write grants. `log_event`, `start_sleep`, `end_sleep` and `update_event` return the saved entry and revision. There is no Moonberry approval link or delete tool. The client may have its own confirmation settings.
+- For new entries pass a unique UUID in `requestId` and reuse it when retrying the same request. For edits use the current entry ID and revision. If a time is ambiguous or a revision is stale, check the journal before retrying.
+- Tokens last one hour. Refresh and connection access end within 30 days. OAuth uses authorization codes with S256 PKCE. D1 checks the live connection and household membership on every call. [KV propagation](https://developers.cloudflare.com/kv/concepts/how-kv-works/) may delay newly issued credentials across regions.
 
 ## Phone installation
 
@@ -88,7 +89,7 @@ Reports use full child history for time-between-event calculations before filter
 
 ## Verification
 
-- `node scripts/mcp-smoke.mjs` exercises the local OAuth flow, token refresh, MCP tool discovery, reports, proposal review and revocation. With `TEST_WRITE=1` it also saves and soft-deletes a local test note and checks conflict handling.
+- `node scripts/mcp-smoke.mjs` exercises the local OAuth flow, token refresh, MCP tool discovery, reports, permission checks and revocation. With `TEST_WRITE=1` it also creates, updates and soft-deletes temporary local entries and checks retries and conflict handling.
 
 - On a disposable local database, provision both owners, then run `SECOND_EMAIL=anothername@example.com SECOND_PASSWORD_FILE=/path/to/password node scripts/check-households.mjs` to verify cross-household isolation. This writes and soft-deletes sample notes.
 - `pnpm check`: types, lint, formatting, tests and production build.

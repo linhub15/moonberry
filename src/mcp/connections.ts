@@ -1,18 +1,10 @@
 import { AuthorizationError, type GrantSummary } from "@cloudflare/workers-oauth-provider";
 
-import { labels, feedTypes, diaperTypes, type EventDraft } from "../lib/events";
 import { parent } from "../lib/family";
-import { saveEvent } from "../lib/journal";
-import { localDate, namedZone } from "../lib/time";
-import type { Access, Bindings } from "../worker";
-import { activate, active, deactivate } from "./access";
+import { namedZone } from "../lib/time";
+import type { Bindings } from "../worker";
+import { activate, deactivate } from "./access";
 
-export type Proposal = Access & {
-  userId: string;
-  event: EventDraft;
-  expectedRevision: number;
-  expires: number;
-};
 function escapeHtml(value: string) {
   return value
     .replaceAll("&", "&amp;")
@@ -43,14 +35,6 @@ function page(title: string, body: string, headers = new Headers(), status = 200
     if(input)input.value=zone;
     const label=document.querySelector('#zone');
     if(label)label.textContent=zone;
-    const review=document.querySelector('#review-zone');
-    if(review && zone && zone!==review.textContent){
-      const target=new URL(location.href);
-      if(target.searchParams.get('tz')!==zone){
-        target.searchParams.set('tz',zone);
-        location.replace(target.href);
-      }
-    }
   </script></html>`,
     { headers, status },
   );
@@ -88,7 +72,7 @@ export async function connections(req: Request, env: Bindings) {
         <form method="post" action="/authorize"><input type="hidden" name="handle" value="${escapeHtml(handle)}">
         <input type="hidden" name="timezone"><small>Local time zone · <span id="zone">Use journal history</span></small>
         <label>Journal <select name="child">${who.children.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join("")}</select></label>
-        ${!auth.scope.length || auth.scope.includes("journal:write") ? '<label><input type="checkbox" name="write"> Allow proposed changes. Each change needs your approval in Moonberry.</label>' : ""}
+        ${!auth.scope.length || auth.scope.includes("journal:write") ? '<label><input type="checkbox" name="write"> Allow direct writes. This app can add and edit entries immediately without asking again in Moonberry.</label>' : ""}
         <button name="deny">Cancel</button> <button class="primary" name="allow">Connect</button></form>`,
           headers,
         );
@@ -139,82 +123,13 @@ export async function connections(req: Request, env: Bindings) {
     await oauth.revokeGrant(grant.id, who.user_id);
     return redirect("/connections");
   }
-  const review = url.searchParams.get("review");
-  if (review) {
-    if (!/^[a-f0-9-]{36}$/.test(review)) return new Response(null, { status: 404 });
-    const key = "proposal:" + review;
-    const proposal = await env.OAUTH_KV.get<Proposal>(key, "json");
-    const selected = child(proposal?.childId);
-    if (
-      !proposal ||
-      !selected ||
-      proposal.userId !== who.user_id ||
-      proposal.expires <= Date.now() ||
-      !(await active(proposal, who.user_id, true)) ||
-      !grants.some(
-        (g) =>
-          g.metadata.connection === proposal.connection &&
-          g.scope.includes("journal:write") &&
-          (!g.expiresAt || g.expiresAt > Date.now() / 1000),
-      )
-    )
-      return page(
-        "Change unavailable",
-        "This link is invalid, expired or disconnected.",
-        undefined,
-        404,
-      );
-    const e = proposal.event;
-    if (!form) {
-      const zone =
-        namedZone(url.searchParams.get("tz") ?? "") ??
-        namedZone(proposal.timezone) ??
-        namedZone(e.endTimezone) ??
-        namedZone(e.timezone) ??
-        "UTC";
-      const formatTime = (ms: number) => {
-        const utc = new Date(ms).toISOString();
-        return `<time datetime="${utc}">${localDate(ms, zone).format("MMM D, YYYY, h:mm A [UTC]Z")}</time>`;
-      };
-      const details = [
-        ["Category", labels[e.kind]],
-        ["Feeding", e.kind === "food" ? feedTypes[e.foodType] : null],
-        ["Fed asleep", e.kind === "food" ? (e.fedAsleep ? "Yes" : "No") : null],
-        ["Side", e.kind === "food" && e.foodType === "nursing" ? e.side : null],
-        ["Diaper", e.kind === "diaper" ? diaperTypes[e.diaperType] : null],
-        ["Amount", e.amount !== null ? e.amount + " " + e.unit : null],
-        ["Title", e.title],
-        ["Notes", e.notes],
-        ["Tags", e.tags.join(", ")],
-      ] as const;
-      const rows = details
-        .filter(([, value]) => value !== null)
-        .map(([label, value]) => `<dt>${label}</dt><dd>${escapeHtml(value || "None")}</dd>`)
-        .join("");
-      return page(
-        proposal.expectedRevision ? "Review edit" : "Review new entry",
-        `<p>${escapeHtml(selected.name)} · ${escapeHtml(who.label)} · <span id="review-zone">${escapeHtml(zone)}</span></p><dl>
-      <dt>Started</dt><dd>${formatTime(e.start)}</dd>
-      <dt>${e.kind === "sleep" ? "Woke up" : "Ended"}</dt><dd>${e.end === null ? "No explicit end" : formatTime(e.end)}</dd>${rows}</dl>
-      <form method="post"><button name="cancel">Discard</button> <button class="primary" name="save">Save entry</button></form>`,
-      );
-    }
-    if (form.has("save")) {
-      const result = await saveEvent({ ...who, childId: selected.id }, proposal, true);
-      if (!result.ok)
-        return page(
-          "Could not save",
-          escapeHtml(((await result.json()) as { error: string }).error),
-          undefined,
-          result.status,
-        );
-    }
-    await env.OAUTH_KV.delete(key);
+  if (url.searchParams.has("review"))
     return page(
-      form.has("save") ? "Entry saved" : "Change discarded",
-      '<a href="/">Back to journal</a>',
+      "Review link expired",
+      "This link cannot save changes. Check the journal before retrying.",
+      undefined,
+      410,
     );
-  }
   return page(
     "Connected apps",
     `<p>Manage access for ${escapeHtml(who.label)}. To connect an app, use <code>${escapeHtml(url.origin)}/mcp</code>.</p>
@@ -224,7 +139,7 @@ export async function connections(req: Request, env: Bindings) {
           (
             g,
           ) => `<form method="post"><strong>${escapeHtml(g.metadata.name)}</strong> · ${escapeHtml(child(g.metadata.childId)?.name ?? "Unavailable")}<br>
-    ${g.scope.includes("journal:write") ? "Read and propose changes" : "Read only"}<br><button name="revoke" value="${escapeHtml(g.id)}">Disconnect</button></form>`,
+    ${g.scope.includes("journal:write") ? "Read and write directly" : "Read only"}<br><button name="revoke" value="${escapeHtml(g.id)}">Disconnect</button></form>`,
         )
         .join("") || "<p>No connected apps.</p>"
     }
