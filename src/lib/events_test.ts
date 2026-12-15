@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   csv,
+  readStoredEvent,
   matches,
   overlappingSleep,
   previousInterval,
@@ -40,6 +41,14 @@ function entry(kind: Kind, minutes: number, extra: Partial<CareEvent> = {}): Car
     ...extra,
   };
 }
+it("retains retired entries as notes but rejects new entries in the old category", () => {
+  const legacy = { ...entry("note", 0, { notes: "After lunch" }), kind: "burp" as const };
+  expect(() => validateDraft(legacy)).toThrow("Invalid category");
+  const note = readStoredEvent(legacy);
+  expect(note).toEqual({ ...legacy, kind: "note", title: "Burp" });
+  expect(readStoredEvent({ ...legacy, title: "Original" }).title).toBe("Original");
+  expect(readStoredEvent(note)).toBe(note);
+});
 describe("sleep reconciliation", () => {
   it("infers at actual feeding time, regardless of recording order", () => {
     const s = entry("sleep", 0);
@@ -54,12 +63,11 @@ describe("sleep reconciliation", () => {
     const s = entry("sleep", 0, { end: base + 65 * 60000 });
     expect(sleepViews([s, entry("food", 75)])[0]).toMatchObject({ end: s.end, estimated: false });
   });
-  it("feeding while asleep and burping leave sleep running", () => {
+  it("feeding while asleep leaves sleep running", () => {
     expect(
       sleepViews([
         entry("sleep", 0),
         entry("food", 60, { fedAsleep: true, wasWakeEvidence: false }),
-        entry("burp", 65),
       ])[0],
     ).toMatchObject({ end: null, incomplete: false });
   });

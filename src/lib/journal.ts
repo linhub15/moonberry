@@ -1,7 +1,7 @@
 import "@tanstack/react-start/server-only";
 import { env } from "cloudflare:workers";
 
-import { overlappingSleep, validateDraft, type CareEvent } from "./events";
+import { overlappingSleep, readStoredEvent, validateDraft, type CareEvent } from "./events";
 import { reply as response } from "./family";
 
 export async function saveEvent(
@@ -19,7 +19,9 @@ export async function saveEvent(
   )
     .bind(who.childId, draft.id)
     .first<{ document: string }>();
-  const previous: CareEvent | null = existing ? JSON.parse(existing.document) : null;
+  const previous: CareEvent | null = existing
+    ? readStoredEvent(JSON.parse(existing.document))
+    : null;
   if (previous?.mutationId === draft.mutationId) return response({ event: previous });
   // History recognizes a retry even if another caregiver subsequently edited the entry.
   const retry = await env.DB.prepare(
@@ -27,7 +29,7 @@ export async function saveEvent(
   )
     .bind(who.childId, draft.id, draft.mutationId)
     .first<{ document: string }>();
-  if (retry) return response({ event: previous ?? JSON.parse(retry.document) });
+  if (retry) return response({ event: previous ?? readStoredEvent(JSON.parse(retry.document)) });
   if ((previous?.revision ?? 0) !== expected)
     return response(
       {
@@ -45,8 +47,8 @@ export async function saveEvent(
         "SELECT COALESCE(MAX(seq),0) AS seq FROM journal_changes WHERE child_id=?",
       ).bind(who.childId),
     ]);
-    const history = (snapshot[0].results as { document: string }[]).map(
-      (r) => JSON.parse(r.document) as CareEvent,
+    const history = (snapshot[0].results as { document: string }[]).map((r) =>
+      readStoredEvent(JSON.parse(r.document)),
     );
     sleepSequence = Number((snapshot[1].results[0] as { seq: number }).seq);
     if (overlappingSleep(draft as CareEvent, history))

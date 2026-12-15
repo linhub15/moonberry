@@ -1,0 +1,16 @@
+<svg viewBox="0 0 260 180" xmlns="http://www.w3.org/2000/svg">
+ <defs>
+  <linearGradient id="moon" x2=".55" y2="1"><stop stop-color="#fffdeb"/><stop offset="1" stop-color="#ffda9f"/></linearGradient>
+  <radialGradient id="glow"><stop stop-color="#ffe3ae" stop-opacity=".45"/><stop offset="1" stop-color="#ffdab5" stop-opacity="0"/></radialGradient>
+  <path id="star" d="M0-8Q1 0 6 0Q1 1 0 8Q-1 1-6 0Q-1-1 0-8" fill="#fff4c8"/>
+ </defs>
+ <circle cx="156" cy="80" r="99" fill="url(#glow)"/>
+ <path fill="url(#moon)" d="M174 33a45 45 0 1 0 28 67 42 42 0 0 1-28-67"/>
+ <path d="M137 78q5 7 10 0m10 6q5 7 10 0" stroke="#925e59" stroke-width="2.4" stroke-linecap="round" fill="none"/>
+ <ellipse cx="134" cy="86" rx="6" ry="3" fill="#ffb599"/>
+ <use href="#star" x="193" y="62"/><use href="#star" x="99" y="80"/><use href="#star" x="228" y="29"/><use href="#star" x="105" y="25"/>
+ <path fill="#fff" d="M212 80h3v3h-3zM100 102h3v3h-3zM137 18h2v2h-2zM236 64h2v2h-2z"/>
+ <path fill="#bdb5ff" d="M0 180Q52 112 113 140Q133 110 167 122Q189 92 215 109Q226 84 261 94V181Z"/>
+ <path fill="#dcd5ff" d="M20 180Q58 112 105 145Q135 137 151 155Q175 118 208 137Q226 114 261 121V181Z"/>
+ <path fill="#f1eaff" d="M86 180Q116 154 155 169Q183 139 216 160Q241 138 261 148V181Z"/>
+</svg>

@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { env } from "cloudflare:workers";
 
+import { readStoredEvent } from "#/lib/events";
 import { parent } from "#/lib/family";
 import { saveEvent } from "#/lib/journal";
 const response = (data: unknown, status = 200) =>
@@ -28,7 +29,7 @@ export const Route = createFileRoute("/api/events")({
           .bind(who.childId, cursor)
           .all<{ seq: number; document: string }>();
         return response({
-          events: results.map((r) => JSON.parse(r.document)),
+          events: results.map((r) => readStoredEvent(JSON.parse(r.document))),
           cursor: results.at(-1)?.seq ?? cursor,
           more: results.length === 250,
         });

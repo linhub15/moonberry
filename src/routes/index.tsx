@@ -1,10 +1,34 @@
+import { Button } from "@base-ui/react/button";
+import { Input } from "@base-ui/react/input";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import {
+  Baby,
+  CalendarDays,
+  ChartNoAxesColumn,
+  ChevronRight,
+  CloudCheck,
+  Download,
+  History,
+  Milk,
+  MoonStar,
+  NotebookPen,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Scale,
+  Search,
+  Sun,
+  ToyBrick,
+  UserRoundPlus,
+} from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
+import { Dropdown, Sheet } from "#/components/controls";
 import { FamilySettings, type Member } from "#/components/family";
 import { useJournal } from "#/hooks/use-journal";
 import { authClient } from "#/lib/auth_client";
+import { babyAge } from "#/lib/child";
 import {
   csv,
   duration,
@@ -24,15 +48,20 @@ import {
 import type { CareEvent, Kind } from "#/lib/events";
 import { instant, localDate, localDay, namedZone } from "#/lib/time";
 export const Route = createFileRoute("/")({ component: Journal });
-const icons: Record<Kind, string> = {
-  food: "◔",
-  weight: "⚖",
-  diaper: "♧",
-  sleep: "☾",
-  burp: "≋",
-  activity: "☀",
-  note: "✎",
+const icons = {
+  food: <Milk />,
+  diaper: <Baby />,
+  weight: <Scale />,
+  sleep: <MoonStar />,
+  activity: <ToyBrick />,
+  note: <NotebookPen />,
 };
+const tabs = [
+  { id: "today", icon: <CalendarDays />, label: "Today" },
+  { id: "history", icon: <History />, label: "History" },
+  { id: "reports", icon: <ChartNoAxesColumn />, label: "Reports" },
+];
+const options = (values: string[]) => values.map((value) => ({ value, label: value }));
 const deviceZone = () => namedZone(Intl.DateTimeFormat().resolvedOptions().timeZone) ?? "UTC";
 const local = (ms: number) => localDate(ms, deviceZone());
 const time = (ms: number) => local(ms).format("h:mm A");
@@ -128,7 +157,7 @@ function Journal() {
         <h1>A little less to remember.</h1>
         <p>Keep a journal for each child. Other households can’t see your entries.</p>
         <Link className="primary" to="/login">
-          Sign in to Moonberry <span>↗</span>
+          Sign in to Moonberry <ChevronRight size={18} />
         </Link>
       </main>
     );
@@ -220,6 +249,11 @@ function ChildJournal({
   const lastFood = live.find((e) => e.kind === "food");
   const lastDiaper = live.find((e) => e.kind === "diaper");
   const startDay = local(now).startOf("day");
+  const age = babyAge(child.birthdate, startDay.format("YYYY-MM-DD"));
+  function closeSettings() {
+    setSettings(false);
+    setAdding(false);
+  }
   const endDay = startDay.clone().add(1, "day");
   const selectedTags = tag
     .split(",")
@@ -316,73 +350,83 @@ function ChildJournal({
           <span className="brand-mark">☾</span>moonberry
         </a>
         <div className="header-actions">
-          <button
+          <Button
             className="icon-button install-button"
             onClick={() => setInstall(true)}
             aria-label="Install app"
           >
-            ↓<span> Install</span>
-          </button>
-          <button
+            <Download size={18} />
+            <span>Install</span>
+          </Button>
+          <Button
             className="avatar"
             onClick={() => setSettings(true)}
             aria-label="Caregiver settings"
           >
             {author ? author[0].toUpperCase() : "?"}
-          </button>
+          </Button>
         </div>
       </header>
       <main className="journal-main">
-        <div className="greeting">
-          <div>
-            <span className="eyebrow">{local(now).format("dddd, MMMM D").toUpperCase()}</span>
-            <h1>{tab === "today" ? "Today" : tab === "history" ? "History" : "Reports"}</h1>
-          </div>
-          <button
-            className={`sync-status ${!online ? "offline" : ""}`}
-            onClick={() => void journal.sync()}
-            disabled={journal.syncing}
-          >
-            {journal.syncing
-              ? "↻ Syncing"
-              : !online
-                ? "◌ Offline"
-                : journal.pending.length
-                  ? `◌ ${journal.pending.length} pending`
-                  : journal.error
-                    ? "Retry sync"
-                    : "● Synced"}
-          </button>
-        </div>
         <div className="child-bar">
-          <select
-            aria-label="Child's journal"
-            value={child.id}
-            onChange={(e) => select(e.target.value)}
-          >
-            {member.children.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-          <button
+          <div className="identity">
+            <Dropdown
+              label="Child's journal"
+              items={member.children.map((c) => ({ value: c.id, label: c.name }))}
+              value={child.id}
+              change={select}
+            />
+            <Button
+              className="age"
+              onClick={() => setSettings(true)}
+              aria-label={`Edit ${child.name}'s profile, ${age ?? "add birthdate"}`}
+            >
+              {age ? age + " old" : "Add birthdate"} <Pencil size={13} />
+            </Button>
+          </div>
+          <Button
             className="text-button"
             onClick={() => {
               setAdding(true);
               setSettings(true);
             }}
           >
-            + Add child
-          </button>
-          <p>One journal per child. Other households can’t see your entries.</p>
+            <UserRoundPlus size={17} /> Add child
+          </Button>
+        </div>
+        <div className="greeting">
+          <div>
+            <h1>{tabs.find((t) => t.id === tab)?.label}</h1>
+            <span>{local(now).format("dddd, MMMM D")}</span>
+          </div>
+          <Button
+            className={`sync-status ${!online ? "offline" : ""}`}
+            onClick={() => void journal.sync()}
+            disabled={journal.syncing}
+          >
+            {journal.syncing ? (
+              <>
+                <RefreshCw size={16} /> Syncing
+              </>
+            ) : !online ? (
+              "Offline"
+            ) : journal.pending.length ? (
+              `${journal.pending.length} pending`
+            ) : journal.error ? (
+              "Retry sync"
+            ) : (
+              <>
+                <CloudCheck size={17} /> Synced
+              </>
+            )}
+          </Button>
         </div>
         {journal.pending
           .filter((p) => p.conflict && p.event.deleted)
           .map((p) => (
             <div key={p.event.id} className="notice">
               {p.conflict}
-              <button onClick={() => void journal.discard(p.event.id)}>Use shared entry</button>
+              <Button onClick={() => void journal.discard(p.event.id)}>Use shared entry</Button>
             </div>
           ))}
         {(notice || journal.error) && (
@@ -391,18 +435,15 @@ function ChildJournal({
             role="status"
           >
             <span>{journal.error || notice}</span>
-            <button onClick={() => setNotice("")} aria-label="Dismiss message">
+            <Button onClick={() => setNotice("")} aria-label="Dismiss message">
               ×
-            </button>
+            </Button>
           </div>
         )}
         {tab === "today" && (
           <>
             <div className="today-tools">
               <section className="sleep-banner">
-                <div className="sleep-moon">
-                  ☾<span>✧</span>
-                </div>
                 <div className="sleep-copy">
                   <span className="eyebrow">
                     {active
@@ -427,10 +468,10 @@ function ChildJournal({
                         ? "Tap the sleep entry below to fill in the gap."
                         : latestWake !== null
                           ? `Woke at ${time(latestWake)}${latestSleep?.estimated ? " · estimated from feeding" : ""}`
-                          : "Start a timer or log a past sleep."}
+                          : "Start a timer for the next nap."}
                   </p>
                 </div>
-                <button
+                <Button
                   className="sleep-action"
                   disabled={journal.syncing}
                   onClick={() => {
@@ -444,53 +485,53 @@ function ChildJournal({
                   }}
                 >
                   {active ? "Woke up" : "Fell asleep"}
-                  <span>↗</span>
-                </button>
+                  {active ? <Sun size={17} /> : <MoonStar size={17} />}
+                </Button>
               </section>
               <section className="quick-section">
                 <div className="section-heading">
                   <h2>Quick log</h2>
-                  <button
-                    className="text-button"
-                    onClick={() => {
-                      const past = fresh("sleep", author);
-                      setEditor({ ...past, end: past.start });
-                    }}
-                  >
-                    + Past sleep
-                  </button>
                 </div>
                 <div className="quick-grid">
-                  {kinds
-                    .filter((k) => k !== "sleep")
-                    .map((k) => (
-                      <button key={k} className={`quick-card ${k}`} onClick={() => create(k)}>
-                        <span className="quick-icon">{icons[k]}</span>
-                        <strong>{labels[k]}</strong>
-                        <span className="quick-meta">
-                          {k === "food"
-                            ? lastFood
-                              ? `${duration(now - lastFood.start)} ago`
-                              : "Log a feed"
-                            : k === "diaper"
-                              ? lastDiaper
-                                ? `${duration(now - lastDiaper.start)} ago`
-                                : "Pee or poo"
-                              : k === "weight"
-                                ? lastWeight
-                                  ? `${lastWeight.amount} ${lastWeight.unit}`
-                                  : "kg or g"
-                                : ""}
-                        </span>
-                        <span className="quick-plus">+</span>
-                      </button>
-                    ))}
+                  {kinds.map((k) => (
+                    <Button
+                      key={k}
+                      className={`quick-card ${k}`}
+                      onClick={() => {
+                        if (k !== "sleep") return create(k);
+                        const past = fresh("sleep", author);
+                        setEditor({ ...past, end: past.start });
+                      }}
+                    >
+                      <span className="quick-icon">{icons[k]}</span>
+                      <strong>{k === "sleep" ? "Past sleep" : labels[k]}</strong>
+                      <span className="quick-meta">
+                        {k === "food"
+                          ? lastFood
+                            ? `${duration(now - lastFood.start)} ago`
+                            : "Log a feed"
+                          : k === "diaper"
+                            ? lastDiaper
+                              ? `${duration(now - lastDiaper.start)} ago`
+                              : "Pee or poo"
+                            : k === "weight"
+                              ? lastWeight
+                                ? `${lastWeight.amount} ${lastWeight.unit}`
+                                : "kg or g"
+                              : k === "activity"
+                                ? "Play & more"
+                                : k === "note"
+                                  ? "Add a note"
+                                  : "Set times"}
+                      </span>
+                      <Plus className="quick-plus" size={16} />
+                    </Button>
+                  ))}
                 </div>
               </section>
               <section className="daily-summary">
                 <div className="summary-title">
-                  <span className="eyebrow">TODAY, SO FAR</span>
-                  <span className="small">Recorded totals</span>
+                  <h2>Today so far</h2>
                 </div>
                 <div className="stat-grid">
                   <div>
@@ -537,8 +578,10 @@ function ChildJournal({
           <details className="filter-panel">
             <summary>Search, filters & export · {filtered.length} entries</summary>
             <label className="search-label">
-              <span>⌕</span>
-              <input
+              <span>
+                <Search size={19} />
+              </span>
+              <Input
                 aria-label="Search entries"
                 placeholder="Search notes, foods, activities…"
                 value={query}
@@ -548,35 +591,36 @@ function ChildJournal({
             <div className="filter-grid">
               <label>
                 Category
-                <select value={kind} onChange={(e) => setKind(e.target.value)}>
-                  <option value="">All moments</option>
-                  {kinds.map((k) => (
-                    <option value={k} key={k}>
-                      {labels[k]}
-                    </option>
-                  ))}
-                </select>
+                <Dropdown
+                  label="Category"
+                  value={kind}
+                  change={setKind}
+                  items={[
+                    { value: "", label: "All moments" },
+                    ...kinds.map((value) => ({ value, label: labels[value] })),
+                  ]}
+                />
               </label>
               <label>
                 Logged by
-                <select value={by} onChange={(e) => setBy(e.target.value)}>
-                  <option value="">Everyone</option>
-                  {authors.map((a) => (
-                    <option key={a}>{a}</option>
-                  ))}
-                </select>
+                <Dropdown
+                  label="Logged by"
+                  value={by}
+                  change={setBy}
+                  items={[{ value: "", label: "Everyone" }, ...options(authors)]}
+                />
               </label>
               <label>
                 From
-                <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+                <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
               </label>
               <label>
                 Through
-                <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+                <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
               </label>
               <label>
                 Tags
-                <input
+                <Input
                   placeholder="fussy, spit-up"
                   value={tag}
                   onChange={(e) => setTag(e.target.value)}
@@ -585,15 +629,20 @@ function ChildJournal({
               </label>
               <label>
                 Sleep details
-                <select value={sleepFilter} onChange={(e) => setSleepFilter(e.target.value)}>
-                  <option value="">All entries</option>
-                  <option value="estimated">Estimated wake-ups</option>
-                  <option value="incomplete">Unknown wake-ups</option>
-                </select>
+                <Dropdown
+                  label="Sleep details"
+                  value={sleepFilter}
+                  change={setSleepFilter}
+                  items={[
+                    { value: "", label: "All entries" },
+                    { value: "estimated", label: "Estimated wake-ups" },
+                    { value: "incomplete", label: "Unknown wake-ups" },
+                  ]}
+                />
               </label>
             </div>
             <label className="checkbox">
-              <input
+              <Input
                 type="checkbox"
                 checked={anyTag}
                 onChange={(e) => setAnyTag(e.target.checked)}
@@ -602,9 +651,9 @@ function ChildJournal({
             </label>
             <div className="filter-footer">
               <span>{filtered.length} matching entries</span>
-              <button className="text-button" onClick={download}>
+              <Button className="text-button" onClick={download}>
                 Export CSV ↓
-              </button>
+              </Button>
             </div>
           </details>
         )}
@@ -661,15 +710,15 @@ function ChildJournal({
               <span className="count">{shown.length}</span>
             </h2>
             {tab === "today" && (
-              <button
+              <Button
                 className="text-button"
                 onClick={() => {
                   setTab("history");
                   window.scrollTo(0, 0);
                 }}
               >
-                View all ↗
-              </button>
+                View all <ChevronRight size={16} />
+              </Button>
             )}
           </div>
           {!journal.loaded ? (
@@ -677,12 +726,10 @@ function ChildJournal({
           ) : shown.length === 0 ? (
             <div className="empty">
               <span>✧</span>
-              <h3>
-                {tab === "today" ? "A day waiting to be remembered." : "No moments match just yet."}
-              </h3>
+              <h3>{tab === "today" ? "No entries yet today" : "No matching entries"}</h3>
               <p>
                 {tab === "today"
-                  ? "Log a feed, a nap, or a little observation. It'll all be here."
+                  ? "Log a feed, nap, or note to start today’s timeline."
                   : "Try a different search or clear a filter."}
               </p>
             </div>
@@ -699,7 +746,7 @@ function ChildJournal({
                   </div>
                   <span className={`event-icon ${e.kind}`}>{icons[e.kind]}</span>
                   <div className="event-content">
-                    <button className="event-open" onClick={() => setEditor({ ...e })}>
+                    <Button className="event-open" onClick={() => setEditor({ ...e })}>
                       <strong>
                         {e.title || labels[e.kind]}
                         {detail(e) && ` · ${detail(e)}`}
@@ -722,7 +769,7 @@ function ChildJournal({
                           : ""}
                         {pending ? " · pending" : ""}
                       </span>
-                    </button>
+                    </Button>
                     {e.notes && <p>{e.notes}</p>}
                     {s?.estimated && (
                       <p className="estimate">
@@ -737,7 +784,7 @@ function ChildJournal({
                     )}
                     <div className="tags">
                       {e.tags.map((t) => (
-                        <button
+                        <Button
                           key={t}
                           onClick={() => {
                             setTag(t);
@@ -745,13 +792,13 @@ function ChildJournal({
                           }}
                         >
                           #{t}
-                        </button>
+                        </Button>
                       ))}
                     </div>
                     {pending?.conflict && (
                       <div className="error">
                         {pending.conflict}
-                        <button
+                        <Button
                           className="text-button"
                           onClick={() => {
                             if (
@@ -763,43 +810,36 @@ function ChildJournal({
                           }}
                         >
                           Use latest shared entry
-                        </button>
+                        </Button>
                       </div>
                     )}
                   </div>
-                  <button
+                  <Button
                     className="entry-more"
                     onClick={() => setEditor({ ...e })}
                     aria-label={`Edit ${labels[e.kind]} at ${time(e.start)}`}
                   >
-                    ↗
-                  </button>
+                    <ChevronRight size={18} />
+                  </Button>
                 </article>
               );
             })
           )}
         </section>
-        <footer className="journal-footer">
-          Made for your family's everyday. <span>☾</span>
-        </footer>
       </main>
       <nav className="bottom-nav" aria-label="Main navigation">
-        {[
-          ["today", "◷", "Today"],
-          ["history", "☷", "History"],
-          ["reports", "▥", "Reports"],
-        ].map(([id, icon, label]) => (
-          <button
+        {tabs.map(({ id, icon, label }) => (
+          <Button
             key={id}
-            className={tab === id ? "active" : ""}
+            aria-current={tab === id ? "page" : undefined}
             onClick={() => {
               setTab(id);
               window.scrollTo(0, 0);
             }}
           >
-            <span>{icon}</span>
+            {icon}
             {label}
-          </button>
+          </Button>
         ))}
       </nav>
       <datalist id="tag-list">
@@ -820,87 +860,46 @@ function ChildJournal({
         />
       )}
       {settings && (
-        <div className="modal-backdrop">
-          <section
-            className="sheet small-sheet"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="settings-title"
-          >
-            <button
-              className="close"
-              onClick={() => {
-                setSettings(false);
-                setAdding(false);
-              }}
-              aria-label="Close settings"
-            >
-              ×
-            </button>
-            <span className="eyebrow">YOUR LITTLE CORNER</span>
-            <h2 id="settings-title">{adding ? "Add a child" : "Household settings"}</h2>
-            <FamilySettings
-              {...{ member, child, adding, select, update }}
-              close={() => {
-                setSettings(false);
-                setAdding(false);
-              }}
-            />
-            {!adding && (
-              <a className="text-button" href="/connections">
-                Connected apps
-              </a>
-            )}
-            <button className="text-button danger" onClick={() => void logout()}>
-              Sign out of this device
-            </button>
-          </section>
-        </div>
+        <Sheet title={adding ? "Add a child" : "Household settings"} close={closeSettings}>
+          <FamilySettings {...{ member, child, adding, select, update }} close={closeSettings} />
+          {!adding && (
+            <a className="text-button" href="/connections">
+              Connected apps
+            </a>
+          )}
+          <Button className="text-button danger" onClick={() => void logout()}>
+            Sign out of this device
+          </Button>
+        </Sheet>
       )}
       {install && (
-        <div className="modal-backdrop">
-          <section
-            className="sheet small-sheet"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="install-title"
-          >
-            <button
-              className="close"
-              onClick={() => setInstall(false)}
-              aria-label="Close installation instructions"
+        <Sheet title="Install Moonberry" close={() => setInstall(false)}>
+          <p>
+            Add Moonberry to your home screen for quick access on your phone. Connect to the
+            internet to save entries.
+          </p>
+          {prompt ? (
+            <Button
+              className="primary"
+              onClick={async () => {
+                await prompt.prompt();
+                await prompt.userChoice;
+                setPrompt(null);
+                setInstall(false);
+              }}
             >
-              ×
-            </button>
-            <span className="brand-mark">☾</span>
-            <h2 id="install-title">A home for the little moments.</h2>
-            <p>
-              Add Moonberry to your home screen for quick access on your phone. Connect to the
-              internet to save entries.
-            </p>
-            {prompt ? (
-              <button
-                className="primary"
-                onClick={async () => {
-                  await prompt.prompt();
-                  await prompt.userChoice;
-                  setPrompt(null);
-                  setInstall(false);
-                }}
-              >
-                Install Moonberry ↓
-              </button>
-            ) : (
-              <>
-                <h3>iPhone</h3>
-                <p>Open in Safari, tap Share, then Add to Home Screen.</p>
-                <h3>Android</h3>
-                <p>Open the browser menu and choose Install app or Add to Home screen.</p>
-              </>
-            )}
-            <p className="small">Already installed? You're ready to go.</p>
-          </section>
-        </div>
+              Install Moonberry ↓
+            </Button>
+          ) : (
+            <>
+              <h3>iPhone</h3>
+              <p>Open in Safari, tap Share, then Add to Home Screen.</p>
+              <h3>Android</h3>
+              <p>Open the browser menu and choose Install app or Add to Home screen.</p>
+            </>
+          )}
+          <p className="small">Already installed? You're ready to go.</p>
+        </Sheet>
       )}
     </div>
   );
@@ -975,14 +974,14 @@ function WeightTrend({ entries, edit }: { entries: CareEvent[]; edit: (e: CareEv
               .slice()
               .reverse()
               .map((e) => (
-                <button className="measurement-row" key={e.id} onClick={() => edit(e)}>
+                <Button className="measurement-row" key={e.id} onClick={() => edit(e)}>
                   <span>
                     {date(e)} · {time(e.start)}
                   </span>
                   <span>
                     {e.amount} {e.unit} ↗
                   </span>
-                </button>
+                </Button>
               ))}
           </details>
         </>
@@ -1009,18 +1008,6 @@ function EntryEditor({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [ended, setEnded] = useState(event.end !== null);
-  useEffect(() => {
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", key);
-    return () => {
-      document.body.style.overflow = prev;
-      window.removeEventListener("keydown", key);
-    };
-  }, [onClose]);
   const change = <K extends keyof CareEvent>(key: K, value: CareEvent[K]) =>
     setDraft((d) => ({ ...d, [key]: value }));
   async function submit(e: FormEvent) {
@@ -1058,211 +1045,212 @@ function EntryEditor({
     setBusy(false);
   }
   return (
-    <div className="modal-backdrop">
-      <section className="sheet" role="dialog" aria-modal="true" aria-labelledby="entry-title">
-        <div className="sheet-handle" />
-        <button className="close" onClick={onClose} aria-label="Close entry">
-          ×
-        </button>
-        <span className={`quick-icon ${event.kind}`}>{icons[event.kind]}</span>
-        <h2 id="entry-title">
+    <Sheet
+      close={onClose}
+      title={
+        <>
+          <span className={`quick-icon ${event.kind}`}>{icons[event.kind]}</span>
           {event.revision ? "Edit" : "Log"} {labels[event.kind].toLowerCase()}
-        </h2>
-        <p className="sheet-intro">
-          For {baby} · Local time ({deviceZone()})
-        </p>
-        <form onSubmit={submit}>
+        </>
+      }
+    >
+      <p className="sheet-intro">
+        For {baby} · Local time ({deviceZone()})
+      </p>
+      <form onSubmit={submit}>
+        <label>
+          {event.kind === "sleep" ? "Fell asleep at" : "Happened at"}
+          <Input
+            type="datetime-local"
+            name="start"
+            required
+            defaultValue={dateInput(draft.start)}
+          />
+        </label>
+        {event.kind === "food" && (
+          <>
+            <div className="choices" role="group" aria-label="Feeding type">
+              {Object.entries(feedTypes)
+                .filter(([id]) => id !== "bottle" || event.foodType === "bottle")
+                .map(([id, name]) => (
+                  <Button
+                    type="button"
+                    key={id}
+                    aria-pressed={draft.foodType === id}
+                    onClick={() => change("foodType", id)}
+                  >
+                    {name}
+                  </Button>
+                ))}
+            </div>
+            {["breast", "formula", "bottle"].includes(draft.foodType) && (
+              <Measurement draft={draft} change={change} />
+            )}
+            {draft.foodType === "nursing" && (
+              <label>
+                Side
+                <Dropdown
+                  label="Side"
+                  value={draft.side}
+                  change={(v) => change("side", v)}
+                  items={[
+                    { value: "", label: "Not recorded" },
+                    ...options(["Left", "Right", "Both"]),
+                  ]}
+                />
+              </label>
+            )}
+            <label className="checkbox">
+              <Input
+                type="checkbox"
+                checked={draft.fedAsleep}
+                onChange={(e) => change("fedAsleep", e.target.checked)}
+              />
+              Fed while asleep (keep sleep running)
+            </label>
+          </>
+        )}
+        {event.kind === "weight" && <Measurement draft={draft} change={change} />}
+        {event.kind === "diaper" && (
+          <div className="choices" role="group" aria-label="Diaper type">
+            {Object.entries(diaperTypes).map(([id, name]) => (
+              <Button
+                type="button"
+                key={id}
+                aria-pressed={draft.diaperType === id}
+                onClick={() => change("diaperType", id)}
+              >
+                {name}
+              </Button>
+            ))}
+          </div>
+        )}
+        {(event.kind === "sleep" || event.kind === "food" || event.kind === "activity") && (
+          <>
+            <label className="checkbox">
+              <Input
+                type="checkbox"
+                checked={ended}
+                onChange={(e) => {
+                  setEnded(e.target.checked);
+                  if (e.target.checked && draft.end === null)
+                    change("end", Math.max(draft.start, inferredEnd ?? Date.now()));
+                }}
+              />
+              {event.kind === "sleep" ? "Already awake? Add wake-up time" : "Record an end time"}
+            </label>
+            {ended && (
+              <label>
+                {event.kind === "sleep" ? "Woke up at" : "Ended at"}
+                <Input
+                  type="datetime-local"
+                  name="end"
+                  required
+                  defaultValue={dateInput(draft.end ?? draft.start)}
+                />
+              </label>
+            )}
+            {inferredEnd && !ended && (
+              <p className="estimate">
+                Wake-up currently estimated at {time(inferredEnd)} from feeding. Check the box above
+                to correct it.
+              </p>
+            )}
+          </>
+        )}
+        <details
+          open={
+            event.kind === "note" ||
+            event.kind === "activity" ||
+            draft.foodType === "solids" ||
+            !!event.notes ||
+            !!event.title ||
+            !!event.tags.length
+          }
+        >
+          <summary>Notes, title & tags</summary>
           <label>
-            {event.kind === "sleep" ? "Fell asleep at" : "Happened at"}
-            <input
-              type="datetime-local"
-              name="start"
-              required
-              defaultValue={dateInput(draft.start)}
+            {event.kind === "food" && draft.foodType === "solids"
+              ? "Food or meal"
+              : "Title / activity"}
+            <Input
+              maxLength={120}
+              value={draft.title}
+              placeholder={
+                event.kind === "note" ? "What did you notice?" : "Optional short description"
+              }
+              onChange={(e) => change("title", e.target.value)}
             />
           </label>
-          {event.kind === "food" && (
-            <>
-              <div className="choices" role="group" aria-label="Feeding type">
-                {Object.entries(feedTypes)
-                  .filter(([id]) => id !== "bottle" || event.foodType === "bottle")
-                  .map(([id, name]) => (
-                    <button
-                      type="button"
-                      key={id}
-                      aria-pressed={draft.foodType === id}
-                      onClick={() => change("foodType", id)}
-                    >
-                      {name}
-                    </button>
-                  ))}
-              </div>
-              {["breast", "formula", "bottle"].includes(draft.foodType) && (
-                <Measurement draft={draft} change={change} />
-              )}
-              {draft.foodType === "nursing" && (
-                <label>
-                  Side
-                  <select value={draft.side} onChange={(e) => change("side", e.target.value)}>
-                    <option value="">Not recorded</option>
-                    <option>Left</option>
-                    <option>Right</option>
-                    <option>Both</option>
-                  </select>
-                </label>
-              )}
-              <label className="checkbox">
-                <input
-                  type="checkbox"
-                  checked={draft.fedAsleep}
-                  onChange={(e) => change("fedAsleep", e.target.checked)}
-                />
-                Fed while asleep (keep sleep running)
-              </label>
-            </>
-          )}
-          {event.kind === "weight" && <Measurement draft={draft} change={change} />}
-          {event.kind === "diaper" && (
-            <div className="choices" role="group" aria-label="Diaper type">
-              {Object.entries(diaperTypes).map(([id, name]) => (
-                <button
-                  type="button"
-                  key={id}
-                  aria-pressed={draft.diaperType === id}
-                  onClick={() => change("diaperType", id)}
-                >
-                  {name}
-                </button>
-              ))}
-            </div>
-          )}
-          {(event.kind === "sleep" || event.kind === "food" || event.kind === "activity") && (
-            <>
-              <label className="checkbox">
-                <input
-                  type="checkbox"
-                  checked={ended}
-                  onChange={(e) => {
-                    setEnded(e.target.checked);
-                    if (e.target.checked && draft.end === null)
-                      change("end", Math.max(draft.start, inferredEnd ?? Date.now()));
-                  }}
-                />
-                {event.kind === "sleep" ? "Already awake? Add wake-up time" : "Record an end time"}
-              </label>
-              {ended && (
-                <label>
-                  {event.kind === "sleep" ? "Woke up at" : "Ended at"}
-                  <input
-                    type="datetime-local"
-                    name="end"
-                    required
-                    defaultValue={dateInput(draft.end ?? draft.start)}
-                  />
-                </label>
-              )}
-              {inferredEnd && !ended && (
-                <p className="estimate">
-                  Wake-up currently estimated at {time(inferredEnd)} from feeding. Check the box
-                  above to correct it.
-                </p>
-              )}
-            </>
-          )}
-          <details
-            open={
-              event.kind === "note" ||
-              event.kind === "activity" ||
-              draft.foodType === "solids" ||
-              !!event.notes ||
-              !!event.title ||
-              !!event.tags.length
-            }
-          >
-            <summary>Notes, title & tags</summary>
-            <label>
-              {event.kind === "food" && draft.foodType === "solids"
-                ? "Food or meal"
-                : "Title / activity"}
-              <input
-                maxLength={120}
-                value={draft.title}
-                placeholder={
-                  event.kind === "note" ? "What did you notice?" : "Optional short description"
-                }
-                onChange={(e) => change("title", e.target.value)}
-              />
-            </label>
-            <label>
-              Notes
-              <textarea
-                rows={3}
-                maxLength={5000}
-                value={draft.notes}
-                placeholder="Anything you'd like to remember…"
-                onChange={(e) => change("notes", e.target.value)}
-              />
-            </label>
-            <label>
-              Tags
-              <input
-                list="tag-list"
-                value={draft.tags.join(", ")}
-                placeholder="fussy, spit-up, tummy-time"
-                onChange={(e) =>
-                  change(
-                    "tags",
-                    e.target.value.split(",").map((t) => t.trimStart()),
-                  )
-                }
-              />
-              <small>Separate tags with commas.</small>
-            </label>
-          </details>
-          {event.revision > 0 && (
-            <p className="small">
-              Originally logged by {event.author} at{" "}
-              {local(event.createdAt).format("MMM D, YYYY h:mm A")}. Last edited by {event.editedBy}
-              {event.source === "mcp" ? " via a connected app" : ""} at{" "}
-              {local(event.updatedAt).format("MMM D, YYYY h:mm A")}.
-            </p>
-          )}
-          {error && (
-            <p role="alert" className="error">
-              {error}
-            </p>
-          )}
-          <button className="primary" disabled={busy || saving}>
-            {busy ? "Saving…" : saving ? "Syncing…" : "Save entry"}
-            <span>✓</span>
-          </button>
-          {event.revision > 0 && (
-            <button
-              className="delete-button"
-              type="button"
-              disabled={busy || saving}
-              onClick={async () => {
-                if (
-                  !window.confirm(
-                    "Delete this entry? Related estimated wake-ups will be recalculated.",
-                  )
+          <label>
+            Notes
+            <textarea
+              rows={3}
+              maxLength={5000}
+              value={draft.notes}
+              placeholder="Anything you'd like to remember…"
+              onChange={(e) => change("notes", e.target.value)}
+            />
+          </label>
+          <label>
+            Tags
+            <Input
+              list="tag-list"
+              value={draft.tags.join(", ")}
+              placeholder="fussy, spit-up, tummy-time"
+              onChange={(e) =>
+                change(
+                  "tags",
+                  e.target.value.split(",").map((t) => t.trimStart()),
                 )
-                  return;
-                setBusy(true);
-                try {
-                  await onSave({ ...draft, deleted: true });
-                } catch (err) {
-                  setError(err instanceof Error ? err.message : "Could not delete");
-                }
-                setBusy(false);
-              }}
-            >
-              Delete entry
-            </button>
-          )}
-        </form>
-      </section>
-    </div>
+              }
+            />
+            <small>Separate tags with commas.</small>
+          </label>
+        </details>
+        {event.revision > 0 && (
+          <p className="small">
+            Originally logged by {event.author} at{" "}
+            {local(event.createdAt).format("MMM D, YYYY h:mm A")}. Last edited by {event.editedBy}
+            {event.source === "mcp" ? " via a connected app" : ""} at{" "}
+            {local(event.updatedAt).format("MMM D, YYYY h:mm A")}.
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        )}
+        <Button type="submit" className="primary" disabled={busy || saving}>
+          {busy ? "Saving…" : saving ? "Syncing…" : "Save entry"}
+          <span>✓</span>
+        </Button>
+        {event.revision > 0 && (
+          <Button
+            className="delete-button"
+            type="button"
+            disabled={busy || saving}
+            onClick={async () => {
+              if (
+                !window.confirm(
+                  "Delete this entry? Related estimated wake-ups will be recalculated.",
+                )
+              )
+                return;
+              setBusy(true);
+              try {
+                await onSave({ ...draft, deleted: true });
+              } catch (err) {
+                setError(err instanceof Error ? err.message : "Could not delete");
+              }
+              setBusy(false);
+            }}
+          >
+            Delete entry
+          </Button>
+        )}
+      </form>
+    </Sheet>
   );
 }
 
@@ -1278,7 +1266,7 @@ function Measurement({
     <div className="form-grid">
       <label>
         {weight ? "Weight" : "Milk amount"}
-        <input
+        <Input
           type="number"
           inputMode={draft.unit === "g" ? "numeric" : "decimal"}
           required={weight || draft.foodType !== "bottle"}
@@ -1290,11 +1278,12 @@ function Measurement({
       </label>
       <label>
         Unit
-        <select value={draft.unit} onChange={(e) => change("unit", e.target.value)}>
-          {(weight ? ["kg", "g"] : ["mL", "fl oz"]).map((u) => (
-            <option key={u}>{u}</option>
-          ))}
-        </select>
+        <Dropdown
+          label="Unit"
+          value={draft.unit}
+          change={(v) => change("unit", v)}
+          items={options(weight ? ["kg", "g"] : ["mL", "fl oz"])}
+        />
       </label>
     </div>
   );

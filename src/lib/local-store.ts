@@ -1,4 +1,4 @@
-import type { CareEvent } from "./events";
+import { readStoredEvent, type CareEvent } from "./events";
 export interface Pending {
   event: CareEvent;
   expectedRevision: number;
@@ -24,7 +24,18 @@ export async function readLocal(): Promise<LocalState> {
   try {
     return await new Promise((resolve, reject) => {
       const r = db.transaction("state").objectStore("state").get("admin");
-      r.onsuccess = () => resolve(r.result ?? emptyState());
+      r.onsuccess = () => {
+        const saved: LocalState = r.result ?? emptyState();
+        resolve({
+          ...saved,
+          events: saved.events.map(readStoredEvent),
+          pending: saved.pending.map((item) => ({
+            ...item,
+            event: readStoredEvent(item.event),
+            current: item.current && readStoredEvent(item.current),
+          })),
+        });
+      };
       r.onerror = () => reject(r.error);
     });
   } finally {

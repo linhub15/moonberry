@@ -2,6 +2,7 @@ import "@tanstack/react-start/server-only";
 import { env } from "cloudflare:workers";
 
 import { auth } from "./auth";
+import type { Child } from "./child";
 
 export function reply(data: unknown, status = 200) {
   return Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -30,9 +31,9 @@ export async function memberFor(userId: string) {
     }>();
   if (!member) return null;
   const { results: children } = await env.DB.prepare(
-    "SELECT id,name FROM children WHERE household_id=? ORDER BY rowid",
+    "SELECT id,name,birthdate,gender FROM children WHERE household_id=? ORDER BY rowid",
   )
     .bind(member.household_id)
-    .all<{ id: string; name: string }>();
+    .all<Child>();
   return { ...member, children };
 }

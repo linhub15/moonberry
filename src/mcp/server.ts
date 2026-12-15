@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import {
   kinds,
+  readStoredEvent,
   matches,
   sleepViews,
   summarize,
@@ -104,7 +105,7 @@ export async function serve(request: Request, auth: OAuthResourceAuth, access: A
             .bind(access.childId)
             .all<{ document: string }>();
           const events = results
-            .map((r) => JSON.parse(r.document) as CareEvent)
+            .map((r) => readStoredEvent(JSON.parse(r.document)))
             .sort((a, b) => b.start - a.start || a.id.localeCompare(b.id));
           const input = inputSchema.parse(args);
           const explicit =

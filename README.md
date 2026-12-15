@@ -1,6 +1,6 @@
 # Moonberry
 
-A mobile-first family care journal built with React, TanStack Start, Better Auth and Cloudflare D1. Tracks breast milk, formula, nursing, solids, diapers, sleep, weight, burps, activities and notes, with tags, search, caregiver labels, reports and CSV export.
+A mobile-first family care journal built with React, TanStack Start, Better Auth and Cloudflare D1. Tracks breast milk, formula, nursing, solids, diapers, sleep, weight, activities and notes, with tags, search, caregiver labels, reports and CSV export.
 
 ## Local development
 

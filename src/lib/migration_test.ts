@@ -29,6 +29,16 @@ it("keeps the existing child, membership and change cursor when upgrading", () =
     expect(db.prepare("SELECT child_id FROM journal_changes WHERE seq=3").get()).toMatchObject({
       child_id: "sibling",
     });
+    migrate("0004_mcp_connections");
+    migrate("0005_child_profile");
+    expect(
+      db.prepare("SELECT name,birthdate,gender FROM children WHERE id='original'").get(),
+    ).toEqual({ name: "Alex", birthdate: null, gender: null });
+    db.exec("UPDATE children SET birthdate='2026-02-01',gender='Girl' WHERE id='original'");
+    expect(db.prepare("SELECT birthdate,gender FROM children WHERE id='sibling'").get()).toEqual({
+      birthdate: null,
+      gender: null,
+    });
     expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
   } finally {
     db.close();

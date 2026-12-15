@@ -1,11 +1,15 @@
+import { Button } from "@base-ui/react/button";
+import { Input } from "@base-ui/react/input";
+import moment from "moment-timezone";
 import { useState } from "react";
 
 import { authClient } from "#/lib/auth_client";
+import { genders, type Child } from "#/lib/child";
 export type Member = {
   user_id: string;
   role: string;
   label: string;
-  children: { id: string; name: string }[];
+  children: Child[];
   partner: string | null;
   invited: string | null;
 };
@@ -19,6 +23,48 @@ export async function familyAction(action: string, fields: Record<string, unknow
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || "Could not update your household.");
   return data;
+}
+
+function ChildFields({ child }: { child?: Child }) {
+  const [gender, setGender] = useState(child?.gender ?? "");
+  return (
+    <>
+      <label>
+        Child's name
+        <Input name="child" required maxLength={60} defaultValue={child?.name} autoFocus={!child} />
+      </label>
+      <label>
+        Birthdate
+        <Input
+          name="birthdate"
+          type="date"
+          max={moment().format("YYYY-MM-DD")}
+          defaultValue={child?.birthdate ?? ""}
+        />
+      </label>
+      <input
+        type="hidden"
+        name="timezone"
+        value={Intl.DateTimeFormat().resolvedOptions().timeZone}
+      />
+      <input type="hidden" name="gender" value={gender} />
+      <div role="group" aria-label="Gender">
+        <p className="small">Gender</p>
+        <div className="choices">
+          {[...genders, ""].map((option) => (
+            <Button
+              key={option}
+              type="button"
+              aria-pressed={gender === option}
+              onClick={() => setGender(option)}
+            >
+              {option || "Unspecified"}
+            </Button>
+          ))}
+        </div>
+      </div>
+    </>
+  );
 }
 
 export function FamilySettings({
@@ -99,13 +145,10 @@ export function FamilySettings({
             void submit("addChild", e.currentTarget);
           }}
         >
-          <label>
-            Child's name
-            <input name="child" required maxLength={60} autoFocus />
-          </label>
-          <button className="primary" disabled={busy}>
+          <ChildFields />
+          <Button type="submit" className="primary" disabled={busy}>
             Add child and open journal
-          </button>
+          </Button>
         </form>
       ) : (
         <>
@@ -117,16 +160,13 @@ export function FamilySettings({
           >
             <label>
               Your name
-              <input required maxLength={60} name="label" defaultValue={member.label} />
+              <Input required maxLength={60} name="label" defaultValue={member.label} />
             </label>
-            <label>
-              Rename selected child
-              <input type="hidden" name="childId" value={child.id} />
-              <input required maxLength={60} name="child" defaultValue={child.name} />
-            </label>
-            <button className="primary" disabled={busy}>
+            <input type="hidden" name="childId" value={child.id} />
+            <ChildFields child={child} key={child.id} />
+            <Button type="submit" className="primary" disabled={busy}>
               Save settings
-            </button>
+            </Button>
           </form>
           {member.role === "owner" &&
             (member.partner ? (
@@ -145,20 +185,20 @@ export function FamilySettings({
                 </p>
                 <label>
                   Parent's email
-                  <input name="email" type="email" required defaultValue={member.invited || ""} />
+                  <Input name="email" type="email" required defaultValue={member.invited || ""} />
                 </label>
-                <button className="primary" disabled={busy}>
+                <Button type="submit" className="primary" disabled={busy}>
                   {member.invited ? "Replace invitation" : "Invite by email"}
-                </button>
+                </Button>
                 {member.invited && (
-                  <button
+                  <Button
                     className="text-button"
                     type="button"
                     disabled={busy}
                     onClick={(e) => void submit("cancel", e.currentTarget.form!)}
                   >
                     Cancel invitation for {member.invited}
-                  </button>
+                  </Button>
                 )}
                 {draft && member.invited && (
                   <>
@@ -167,7 +207,7 @@ export function FamilySettings({
                     </a>
                     <label>
                       Private invitation link
-                      <input readOnly value={link} onFocus={(e) => e.target.select()} />
+                      <Input readOnly value={link} onFocus={(e) => e.target.select()} />
                     </label>
                   </>
                 )}
@@ -184,11 +224,11 @@ export function FamilySettings({
             >
               <label>
                 Current password
-                <input name="current" type="password" autoComplete="current-password" required />
+                <Input name="current" type="password" autoComplete="current-password" required />
               </label>
               <label>
                 New password
-                <input
+                <Input
                   name="password"
                   type="password"
                   minLength={12}
@@ -197,9 +237,9 @@ export function FamilySettings({
                   required
                 />
               </label>
-              <button className="primary" disabled={busy}>
+              <Button type="submit" className="primary" disabled={busy}>
                 Change password and sign out other devices
-              </button>
+              </Button>
             </form>
           </details>
         </>

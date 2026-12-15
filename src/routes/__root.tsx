@@ -1,3 +1,4 @@
+import { Button } from "@base-ui/react/button";
 import { HeadContent, Link, Scripts, createRootRoute } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
@@ -12,7 +13,7 @@ export const Route = createRootRoute({
         name: "description",
         content: "Food, sleep and the little moments. A shared family care journal.",
       },
-      { name: "theme-color", content: "#f8f5f0" },
+      { name: "theme-color", content: "#f7f7fc" },
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-status-bar-style", content: "default" },
     ],
@@ -38,7 +39,7 @@ export const Route = createRootRoute({
     <main className="login-wrap">
       <h1>Let's try that again.</h1>
       <p>Check your connection. Your saved entries are safe.</p>
-      <button onClick={reset}>Try again</button>
+      <Button onClick={reset}>Try again</Button>
     </main>
   ),
   notFoundComponent: () => (

@@ -1,11 +1,10 @@
-export const kinds = ["food", "diaper", "weight", "note", "burp", "activity", "sleep"] as const;
+export const kinds = ["food", "diaper", "weight", "note", "activity", "sleep"] as const;
 export type Kind = (typeof kinds)[number];
 export const labels: Record<Kind, string> = {
   food: "Milk & food",
   weight: "Weight",
   diaper: "Diaper",
   sleep: "Sleep",
-  burp: "Burp",
   activity: "Activity",
   note: "Note",
 };
@@ -57,6 +56,13 @@ export interface CareEvent {
   fedAsleep: boolean;
   wasWakeEvidence: boolean;
   previousStarts?: number[];
+}
+// Keep retired entries readable and editable without rewriting the change log.
+export function readStoredEvent(
+  event: CareEvent | (Omit<CareEvent, "kind"> & { kind: "burp" }),
+): CareEvent {
+  if (event.kind !== "burp") return event;
+  return { ...event, kind: "note", title: event.title || "Burp" };
 }
 export type EventDraft = Omit<
   CareEvent,
@@ -199,7 +205,6 @@ export function summarize(
     incomplete,
     feeds: visible.filter((e) => e.kind === "food").length,
     diapers: diapers.length,
-    burps: visible.filter((e) => e.kind === "burp").length,
   };
 }
 export function csv(events: CareEvent[], all: CareEvent[]) {

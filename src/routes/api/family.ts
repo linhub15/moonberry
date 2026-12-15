@@ -1,9 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { env } from "cloudflare:workers";
 
+import { babyAge, genders } from "#/lib/child";
 import { parent, reply } from "#/lib/family";
 import { sendMail } from "#/lib/mail";
 import { hashPassword } from "#/lib/password";
+import { localDate, namedZone } from "#/lib/time";
 
 const clean = (value: unknown) => (typeof value === "string" ? value.trim() : "");
 async function digest(token: string) {
@@ -123,16 +125,31 @@ export const Route = createFileRoute("/api/family")({
           const id = adding ? crypto.randomUUID() : clean(body.childId);
           if (!adding && (!label || label.length > 60 || !member.children.some((c) => c.id === id)))
             return reply({ error: "Check both names and the selected child." }, 400);
+          // Older clients only send names. Preserve their child's other fields.
+          const current = member.children.find((c) => c.id === id);
+          const {
+            birthdate: rawDate = current?.birthdate ?? null,
+            gender: rawGender = current?.gender ?? null,
+          } = body;
+          const birthdate = rawDate === "" ? null : rawDate;
+          const gender = rawGender === "" ? null : rawGender;
+          const today = localDate(Date.now(), namedZone(clean(body.timezone)) ?? "UTC").format(
+            "YYYY-MM-DD",
+          );
+          if (birthdate !== null && (typeof birthdate !== "string" || !babyAge(birthdate, today)))
+            return reply({ error: "Enter a valid birthdate on or before today." }, 400);
+          if (gender !== null && !genders.includes(gender))
+            return reply({ error: "Choose a listed gender or leave it blank." }, 400);
           const result = adding
             ? await env.DB.prepare(
-                "INSERT OR IGNORE INTO children(id,household_id,name) VALUES(?,?,?)",
+                "INSERT OR IGNORE INTO children(id,household_id,name,birthdate,gender) VALUES(?,?,?,?,?)",
               )
-                .bind(id, member.household_id, name)
+                .bind(id, member.household_id, name, birthdate, gender)
                 .run()
             : await env.DB.prepare(
-                "UPDATE OR IGNORE children SET name=? WHERE id=? AND household_id=?",
+                "UPDATE OR IGNORE children SET name=?,birthdate=?,gender=? WHERE id=? AND household_id=?",
               )
-                .bind(name, id, member.household_id)
+                .bind(name, birthdate, gender, id, member.household_id)
                 .run();
           if (!result.meta.changes)
             return reply({ error: "Choose a distinct name for each child." }, 409);
@@ -140,7 +157,7 @@ export const Route = createFileRoute("/api/family")({
             await env.DB.prepare("UPDATE members SET label=? WHERE user_id=?")
               .bind(label, member.user_id)
               .run();
-          return reply({ child: { id, name } });
+          return reply({ child: { id, name, birthdate, gender } });
         }
         if (member.role !== "owner") return reply({}, 403);
         if (body.action === "cancel") {

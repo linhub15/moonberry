@@ -1,3 +1,5 @@
+import { Button } from "@base-ui/react/button";
+import { Input } from "@base-ui/react/input";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import type { FormEvent } from "react";
@@ -98,13 +100,13 @@ function Login() {
           {joining && (
             <label>
               Invited email
-              <input name="email" type="email" autoComplete="email" required />
+              <Input name="email" type="email" autoComplete="email" required />
             </label>
           )}
           {!reset && (
             <label>
               {requesting ? "Email" : joining ? "Username" : "Email or username"}
-              <input
+              <Input
                 name="username"
                 type={requesting ? "email" : "text"}
                 autoComplete="username"
@@ -118,7 +120,7 @@ function Login() {
           {!requesting && (
             <label>
               {reset ? "New password" : "Password"}
-              <input
+              <Input
                 name="password"
                 type="password"
                 autoComplete={token ? "new-password" : "current-password"}
@@ -134,7 +136,7 @@ function Login() {
               {error}
             </p>
           )}
-          <button className="primary" disabled={busy}>
+          <Button type="submit" className="primary" disabled={busy}>
             {busy
               ? "Please wait…"
               : requesting
@@ -145,10 +147,10 @@ function Login() {
                     ? "Create account"
                     : "Sign in"}
             <span>↗</span>
-          </button>
+          </Button>
         </form>
         {!joining && (
-          <button
+          <Button
             className="text-button"
             disabled={busy}
             onClick={() => {
@@ -160,7 +162,7 @@ function Login() {
             }}
           >
             {requesting ? "Back to sign in" : "Set or reset password"}
-          </button>
+          </Button>
         )}
         <p className="small">
           Private family access. Add Moonberry to your home screen after signing in.
