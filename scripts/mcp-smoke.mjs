@@ -81,8 +81,14 @@ for (const write of [false, true]) {
   });
   await check("/authorize?" + query, {}, 303);
   const consent = await check("/authorize?" + query, { headers });
+  assert.equal(consent.headers.get("referrer-policy"), "same-origin");
   const handle = (await consent.text()).match(/name="handle" value="([^"]+)/)?.[1];
   assert(handle);
+  for (const invalidOrigin of ["null", "https://other.example"]) {
+    const invalid = post({ handle, child, allow: "" }, cookie + "; " + cookies(consent));
+    invalid.headers.Origin = invalidOrigin;
+    await check("/authorize", invalid, 403);
+  }
   await check(
     "/authorize",
     post({ handle, child: "invalid", allow: "" }, cookie + "; " + cookies(consent)),
@@ -166,7 +172,7 @@ for (const write of [false, true]) {
     assert(missing.isError);
     const url = new URL(JSON.parse(proposal.content[0].text).result.reviewUrl);
     review = url.pathname + url.search;
-    await check(review, { headers });
+    assert.equal((await check(review, { headers })).headers.get("referrer-policy"), "same-origin");
     await check(review, { method: "POST", headers, body: new URLSearchParams({ save: "" }) }, 403);
     if (process.env.TEST_WRITE === "1") {
       await check(review, post({ save: "" }, cookie));
@@ -212,7 +218,9 @@ for (const write of [false, true]) {
     }
   }
   await client.close();
-  const page = await (await check("/connections", { headers })).text();
+  const connections = await check("/connections", { headers });
+  assert.equal(connections.headers.get("referrer-policy"), "same-origin");
+  const page = await connections.text();
   const grant = page
     .split("<form")
     .find((x) => x.includes(testName))

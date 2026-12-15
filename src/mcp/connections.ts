@@ -22,7 +22,8 @@ function escapeHtml(value: string) {
 function page(title: string, body: string, headers = new Headers(), status = 200) {
   headers.set("Content-Type", "text/html; charset=utf-8");
   headers.set("Cache-Control", "no-store");
-  headers.set("Referrer-Policy", "no-referrer");
+  // "no-referrer" also turns the Origin of browser form POSTs into "null".
+  headers.set("Referrer-Policy", "same-origin");
   headers.set(
     "Content-Security-Policy",
     "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
