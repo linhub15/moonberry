@@ -40,10 +40,14 @@ const post = (data, cookie = "") => ({
   headers: { Origin: origin, Cookie: cookie },
   body: new URLSearchParams(data),
 });
-await check("/mcp", {}, 401);
+const challenge = await check("/mcp", {}, 401);
+const requested = challenge.headers.get("www-authenticate")?.match(/\bscope="([^"]+)"/)?.[1];
+assert.equal(requested, "journal:read journal:write");
 const metadata = await (await check("/.well-known/oauth-protected-resource/mcp")).json();
 assert.equal(metadata.resource, resource);
-await check("/.well-known/oauth-authorization-server");
+assert.deepEqual(metadata.scopes_supported, requested.split(" "));
+const issuer = await (await check("/.well-known/oauth-authorization-server")).json();
+assert.deepEqual(issuer.scopes_supported, metadata.scopes_supported);
 const login = await check(
   "/api/auth/sign-in/email",
   json({ email: config.PARENT_EMAIL, password: config.LOCAL_PARENT_PASSWORD }),
@@ -77,12 +81,14 @@ for (const write of [false, true]) {
     code_challenge_method: "S256",
     code_challenge: createHash("sha256").update(verifier).digest("base64url"),
     state: "test",
-    scope: "journal:read journal:write",
+    scope: requested,
   });
   await check("/authorize?" + query, {}, 303);
   const consent = await check("/authorize?" + query, { headers });
   assert.equal(consent.headers.get("referrer-policy"), "same-origin");
-  const handle = (await consent.text()).match(/name="handle" value="([^"]+)/)?.[1];
+  const html = await consent.text();
+  assert.match(html, /<input type="checkbox" name="write">/);
+  const handle = html.match(/name="handle" value="([^"]+)/)?.[1];
   assert(handle);
   for (const invalidOrigin of ["null", "https://other.example"]) {
     const invalid = post({ handle, child, allow: "" }, cookie + "; " + cookies(consent));
@@ -138,6 +144,13 @@ for (const write of [false, true]) {
   );
   const { tools } = await client.listTools();
   assert.equal(tools.length, write ? 9 : 5);
+  for (const name of ["log_event", "start_sleep", "end_sleep", "update_event"]) {
+    assert.equal(
+      tools.some((tool) => tool.name === name),
+      write,
+      name,
+    );
+  }
   const range = {
     from: new Date(Date.now() - 86400000).toISOString(),
     to: new Date().toISOString(),
