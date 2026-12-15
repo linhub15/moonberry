@@ -28,6 +28,7 @@ import type { FormEvent } from "react";
 import { Dropdown, Sheet } from "#/components/controls";
 import { FamilySettings, type Member } from "#/components/family";
 import { PeriodTrend } from "#/components/period-trend";
+import { useInstall } from "#/hooks/use-install";
 import { useJournal } from "#/hooks/use-journal";
 import { authClient } from "#/lib/auth_client";
 import { babyAge } from "#/lib/child";
@@ -106,10 +107,6 @@ function fresh(kind: Kind, author: string): CareEvent {
     fedAsleep: false,
     wasWakeEvidence: false,
   };
-}
-interface InstallPrompt extends Event {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: string }>;
 }
 function Journal() {
   const { data: session, isPending } = authClient.useSession();
@@ -218,8 +215,13 @@ function ChildJournal({
   const baby = child.name;
   const [editor, setEditor] = useState<CareEvent | null>(null);
   const [settings, setSettings] = useState(false);
-  const [install, setInstall] = useState(false);
-  const [prompt, setPrompt] = useState<InstallPrompt | null>(null);
+  const {
+    available: canInstall,
+    open: install,
+    setOpen: setInstall,
+    prompt,
+    setPrompt,
+  } = useInstall();
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState("");
   const [by, setBy] = useState("");
@@ -245,15 +247,7 @@ function ChildJournal({
       setNow(Date.now());
       setOnline(navigator.onLine);
     }, 15000);
-    const capture = (event: Event) => {
-      event.preventDefault();
-      setPrompt(event as InstallPrompt);
-    };
-    window.addEventListener("beforeinstallprompt", capture);
-    return () => {
-      clearInterval(timer);
-      window.removeEventListener("beforeinstallprompt", capture);
-    };
+    return () => clearInterval(timer);
   }, []);
   const birth = child.birthdate ? localDay(child.birthdate, deviceZone()).valueOf() : -Infinity;
   const events = useMemo(
@@ -395,14 +389,16 @@ function ChildJournal({
           <span className="brand-mark">☾</span>moonberry
         </a>
         <div className="header-actions">
-          <Button
-            className="icon-button install-button"
-            onClick={() => setInstall(true)}
-            aria-label="Install app"
-          >
-            <Download size={18} />
-            <span>Install</span>
-          </Button>
+          {canInstall && (
+            <Button
+              className="icon-button install-button"
+              onClick={() => setInstall(true)}
+              aria-label="Install app"
+            >
+              <Download size={18} />
+              <span>Install</span>
+            </Button>
+          )}
           <Button
             className="avatar"
             onClick={() => setSettings(true)}
@@ -958,7 +954,6 @@ function ChildJournal({
               <p>Open the browser menu and choose Install app or Add to Home screen.</p>
             </>
           )}
-          <p className="small">Already installed? You're ready to go.</p>
         </Sheet>
       )}
     </div>
