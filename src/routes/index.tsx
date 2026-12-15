@@ -6,6 +6,7 @@ import {
   House,
   ChevronRight,
   CloudCheck,
+  Check,
   Download,
   Timeline,
   Milk,
@@ -62,6 +63,22 @@ const deviceZone = () => namedZone(Intl.DateTimeFormat().resolvedOptions().timeZ
 const local = (ms: number) => localDate(ms, deviceZone());
 const time = (ms: number) => local(ms).format("h:mm A");
 const dateInput = (ms: number) => local(ms).format("YYYY-MM-DDTHH:mm");
+function lastLogged(ms: number) {
+  return ms < 60000 ? "Just now" : `Last ${duration(ms)} ago`;
+}
+
+function confirmSave() {
+  // Feedback is optional. A device policy must never turn a saved entry into a failed save.
+  try {
+    if (
+      navigator.vibrate &&
+      window.matchMedia("(pointer: coarse) and (prefers-reduced-motion: no-preference)").matches
+    )
+      navigator.vibrate(10);
+  } catch {
+    // Vibration can be blocked by the browser.
+  }
+}
 function fresh(kind: Kind, author: string): CareEvent {
   const now = Date.now();
   return {
@@ -212,11 +229,12 @@ function ChildJournal({
   const [to, setTo] = useState("");
   const [sleepFilter, setSleepFilter] = useState("");
   const [notice, setNotice] = useState("");
+  const [confirmation, setConfirmation] = useState("");
   useEffect(() => {
-    if (notice !== "Entry saved." && notice !== "Entry updated.") return;
-    const timeout = setTimeout(() => setNotice(""), 2500);
+    if (!confirmation) return;
+    const timeout = setTimeout(() => setConfirmation(""), 1800);
     return () => clearTimeout(timeout);
-  }, [notice]);
+  }, [confirmation]);
   const [now, setNow] = useState(Date.now());
   const [online, setOnline] = useState(true);
   useEffect(() => {
@@ -328,11 +346,15 @@ function ChildJournal({
       updatedAt: Date.now(),
       editedBy: author.trim(),
     });
+    if (!event.deleted) confirmSave();
+    setNotice("");
+    setConfirmation(event.deleted ? "Deleted" : previous ? "Updated" : "Saved");
     setNow(Date.now());
     if (timeline && !previous && (extraFilters || (kind && kind !== event.kind)))
       openTimeline(event.kind);
     setEditor(null);
     if (
+      !event.deleted &&
       event.kind === "food" &&
       !event.fedAsleep &&
       before.some((s) => s.end === null && !s.incomplete && s.event.start <= event.start)
@@ -340,7 +362,6 @@ function ChildJournal({
       setNotice(
         `Sleep ended at ${time(event.start)}, estimated from this feeding. Tap the sleep entry to adjust it, or edit the feed and choose Fed while asleep.`,
       );
-    else setNotice(previous ? "Entry updated." : "Entry saved.");
   }
   function download() {
     const content =
@@ -409,13 +430,14 @@ function ChildJournal({
             </Button>
           </div>
           <Button
-            className="text-button"
+            className="text-button add-child"
+            aria-label="Add child"
             onClick={() => {
               setAdding(true);
               setSettings(true);
             }}
           >
-            <UserRoundPlus size={17} /> Add child
+            <UserRoundPlus size={18} /> <span>Add child</span>
           </Button>
         </div>
         <div className="greeting">
@@ -428,7 +450,12 @@ function ChildJournal({
             onClick={() => void journal.sync()}
             disabled={journal.syncing}
           >
-            {journal.syncing ? (
+            {confirmation && !journal.error ? (
+              <span className="confirmed">
+                <Check size={16} />
+                {confirmation}
+              </span>
+            ) : journal.syncing ? (
               <>
                 <RefreshCw size={16} /> Syncing
               </>
@@ -445,6 +472,9 @@ function ChildJournal({
             )}
           </Button>
         </div>
+        <div className="sr-only" role="status">
+          {confirmation}
+        </div>
         {journal.pending
           .filter((p) => p.conflict && p.event.deleted)
           .map((p) => (
@@ -454,14 +484,13 @@ function ChildJournal({
             </div>
           ))}
         {(notice || journal.error) && (
-          <div
-            className={notice.startsWith("Entry ") && !journal.error ? "notice success" : "notice"}
-            role="status"
-          >
+          <div className="notice" role="status">
             <span>{journal.error || notice}</span>
-            <Button onClick={() => setNotice("")} aria-label="Dismiss message">
-              ×
-            </Button>
+            {!journal.error && (
+              <Button onClick={() => setNotice("")} aria-label="Dismiss message">
+                ×
+              </Button>
+            )}
           </div>
         )}
         {!timeline ? (
@@ -477,11 +506,15 @@ function ChildJournal({
                 </span>
                 <h2>
                   {active
-                    ? `Asleep for ${duration(now - active.event.start)}`
+                    ? now - active.event.start < 60000
+                      ? "Just fell asleep"
+                      : `Asleep for ${duration(now - active.event.start)}`
                     : latestSleep?.incomplete
                       ? "Wake-up time unknown"
                       : latestWake !== null
-                        ? `Awake for ${duration(now - latestWake)}`
+                        ? now - latestWake < 60000
+                          ? "Just woke up"
+                          : `Awake for ${duration(now - latestWake)}`
                         : "No sleep logged"}
                 </h2>
                 <p>
@@ -523,7 +556,7 @@ function ChildJournal({
                   <strong>Milk &amp; food</strong>
                   <span>
                     {last24.feeds} {last24.feeds === 1 ? "feed" : "feeds"}
-                    {lastFood && ` · Last ${duration(now - lastFood.start)} ago`}
+                    {lastFood && ` · ${lastLogged(now - lastFood.start)}`}
                   </span>
                 </span>
                 <span className="metric">
@@ -536,9 +569,7 @@ function ChildJournal({
                 <span className="quick-icon">{icons.diaper}</span>
                 <span>
                   <strong>Diaper</strong>
-                  <span>
-                    {lastDiaper ? `Last ${duration(now - lastDiaper.start)} ago` : "None logged"}
-                  </span>
+                  <span>{lastDiaper ? lastLogged(now - lastDiaper.start) : "None logged"}</span>
                 </span>
                 <span className="metric">
                   {last24.pee} pee · {last24.poo} poo
@@ -1055,9 +1086,9 @@ function EntryEditor({
       }
     >
       <p className="sheet-intro">
-        For {baby} · Local time ({deviceZone()})
+        {baby} · Local time ({deviceZone()})
       </p>
-      <form onSubmit={submit}>
+      <form className="entry-form" onSubmit={submit}>
         <label>
           {event.kind === "sleep" ? "Fell asleep at" : "Happened at"}
           <Input
@@ -1106,7 +1137,7 @@ function EntryEditor({
                 checked={draft.fedAsleep}
                 onChange={(e) => change("fedAsleep", e.target.checked)}
               />
-              Fed while asleep (keep sleep running)
+              Fed while asleep
             </label>
           </>
         )}
@@ -1137,7 +1168,7 @@ function EntryEditor({
                     change("end", Math.max(draft.start, inferredEnd ?? Date.now()));
                 }}
               />
-              {event.kind === "sleep" ? "Already awake? Add wake-up time" : "Record an end time"}
+              {event.kind === "sleep" ? "Include wake-up time" : "Record an end time"}
             </label>
             {ended && (
               <label>
@@ -1209,22 +1240,16 @@ function EntryEditor({
           </label>
         </details>
         {event.revision > 0 && (
-          <p className="small">
-            Originally logged by {event.author} at{" "}
-            {local(event.createdAt).format("MMM D, YYYY h:mm A")}. Last edited by {event.editedBy}
-            {event.source === "mcp" ? " via a connected app" : ""} at{" "}
-            {local(event.updatedAt).format("MMM D, YYYY h:mm A")}.
-          </p>
+          <details>
+            <summary>Entry history</summary>
+            <p className="small">
+              Originally logged by {event.author} at{" "}
+              {local(event.createdAt).format("MMM D, YYYY h:mm A")}. Last edited by {event.editedBy}
+              {event.source === "mcp" ? " via a connected app" : ""} at{" "}
+              {local(event.updatedAt).format("MMM D, YYYY h:mm A")}.
+            </p>
+          </details>
         )}
-        {error && (
-          <p role="alert" className="error">
-            {error}
-          </p>
-        )}
-        <Button type="submit" className="primary" disabled={busy || saving}>
-          {busy ? "Saving…" : saving ? "Syncing…" : "Save entry"}
-          <span>✓</span>
-        </Button>
         {event.revision > 0 && (
           <Button
             className="delete-button"
@@ -1249,6 +1274,16 @@ function EntryEditor({
             Delete entry
           </Button>
         )}
+        <div className="save-bar">
+          {error && (
+            <p role="alert" className="error">
+              {error}
+            </p>
+          )}
+          <Button type="submit" className="primary" disabled={busy || saving}>
+            {busy ? "Saving…" : saving ? "Syncing…" : "Save entry"}
+          </Button>
+        </div>
       </form>
     </Sheet>
   );

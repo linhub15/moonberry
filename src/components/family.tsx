@@ -49,7 +49,7 @@ function ChildFields({ child }: { child?: Child }) {
       />
       <input type="hidden" name="gender" value={gender} />
       <div role="group" aria-label="Gender">
-        <p className="small">Gender</p>
+        <p className="field-label">Gender</p>
         <div className="choices">
           {[...genders, ""].map((option) => (
             <Button

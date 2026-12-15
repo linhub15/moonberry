@@ -1,4 +1,4 @@
-const CACHE = "moonberry-shell-v3";
+const CACHE = "moonberry-shell-v4";
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
@@ -7,7 +7,7 @@ self.addEventListener("install", (event) => {
         cache.addAll([
           "/",
           "/manifest.json",
-          "/manifest-dark.json",
+          "/manifest-light.json",
           "/icon-192.png",
           "/icon-512.png",
         ]),
@@ -19,7 +19,13 @@ self.addEventListener("activate", (event) =>
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((k) => k.startsWith("moonberry-shell-") && k !== CACHE)
+            .map((k) => caches.delete(k)),
+        ),
+      )
       .then(() => self.clients.claim()),
   ),
 );
@@ -49,6 +55,7 @@ self.addEventListener("fetch", (event) => {
     url.pathname.startsWith("/assets/") ||
     url.pathname.startsWith("/icon-") ||
     url.pathname === "/manifest.json" ||
+    url.pathname === "/manifest-light.json" ||
     url.pathname === "/manifest-dark.json"
   )
     event.respondWith(

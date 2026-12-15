@@ -24,11 +24,14 @@ function page(title: string, body: string, headers = new Headers(), status = 200
   );
   return new Response(
     `<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f7fc" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#171622">
   <title>${title} | Moonberry</title><style>
-  body{background:#f7f4fb;color:#332843;font:17px/1.55 system-ui;margin:6vh auto;max-width:30rem;padding:1rem;overflow-wrap:anywhere}
-  main{background:white;border-radius:24px;padding:1.5rem} h1{font-size:1.6rem}form,p{margin:1rem 0}
-  button,select{font:inherit;border:1px solid #745591;border-radius:12px;padding:.55rem .85rem;margin:.35rem 0;background:white;color:#624580}
-  button.primary{background:#684787;color:white}a,b{color:#684787}label{display:block;margin:.8rem 0}dt{font-size:.8rem;font-weight:600;color:#684787}dd{white-space:pre-wrap;margin:0 0 .6rem}
+  html{color-scheme:dark light;background:light-dark(#f7f7fc,#171622);--accent:light-dark(#6051b3,#c4b9ff);--surface:light-dark(white,#242233)}
+  body{color:light-dark(#26243f,#f4f0ff);font:17px/1.55 system-ui;margin:6vh auto;max-width:30rem;padding:1rem;overflow-wrap:anywhere}
+  main{background:var(--surface);border-radius:24px;padding:1.5rem} h1{font-size:1.6rem}form,p{margin:1rem 0}
+  button,select{font:inherit;border:1px solid #745591;border-radius:12px;padding:.55rem .85rem;margin:.35rem 0;background:var(--surface);color:var(--accent)}
+  button.primary{background:#684787;color:white}a,b{color:var(--accent)}label{display:block;margin:.8rem 0}dt{font-size:.8rem;font-weight:600;color:var(--accent)}dd{white-space:pre-wrap;margin:0 0 .6rem}
   </style><main><b>☾ moonberry</b><h1>${title}</h1>${body}</main><script nonce="${nonce}">
     const zone=Intl.DateTimeFormat().resolvedOptions().timeZone;
     const input=document.querySelector('input[name="timezone"]');

@@ -146,7 +146,6 @@ function Login() {
                   : joining
                     ? "Create account"
                     : "Sign in"}
-            <span>↗</span>
           </Button>
         </form>
         {!joining && (

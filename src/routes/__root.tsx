@@ -3,22 +3,26 @@ import { HeadContent, Link, Scripts, createRootRoute } from "@tanstack/react-rou
 import { useSyncExternalStore, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
-const darkMode = "(prefers-color-scheme: dark)";
+const lightMode = "(prefers-color-scheme: light)";
 function subscribeTheme(notify: () => void) {
-  const media = window.matchMedia(darkMode);
+  const media = window.matchMedia(lightMode);
   media.addEventListener("change", notify);
   return () => media.removeEventListener("change", notify);
 }
 function AppTheme() {
-  const dark = useSyncExternalStore(
+  const light = useSyncExternalStore(
     subscribeTheme,
-    () => window.matchMedia(darkMode).matches,
+    () => window.matchMedia(lightMode).matches,
     () => false,
   );
   return (
     <>
-      <meta name="theme-color" content={dark ? "#171622" : "#f7f7fc"} />
-      <link rel="manifest" href={dark ? "/manifest-dark.json" : "/manifest.json"} />
+      <meta name="theme-color" content={light ? "#f7f7fc" : "#171622"} />
+      <meta
+        name="apple-mobile-web-app-status-bar-style"
+        content={light ? "default" : "black-translucent"}
+      />
+      <link rel="manifest" href={light ? "/manifest-light.json" : "/manifest.json"} />
     </>
   );
 }
@@ -33,13 +37,11 @@ export const Route = createRootRoute({
         name: "description",
         content: "Food, sleep and the little moments. A shared family care journal.",
       },
-      { name: "color-scheme", content: "light dark" },
+      { name: "color-scheme", content: "dark light" },
       { name: "apple-mobile-web-app-capable", content: "yes" },
-      { name: "apple-mobile-web-app-status-bar-style", content: "default" },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
-
       { rel: "icon", type: "image/svg+xml", href: "/icon.svg" },
       { rel: "apple-touch-icon", href: "/icon-192.png" },
     ],
@@ -47,6 +49,7 @@ export const Route = createRootRoute({
   shellComponent: ({ children }: { children: ReactNode }) => (
     <html lang="en">
       <head>
+        <style>{`html{background:#171622}@media(prefers-color-scheme:light){html{background:#f7f7fc}}`}</style>
         <HeadContent />
         <AppTheme />
       </head>
