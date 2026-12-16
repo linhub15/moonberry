@@ -21,11 +21,45 @@ body {
   background: var(--color-canvas);
   min-height: 100dvh;
 }
-button,
-a,
-input,
-textarea,
-summary {
+/* Keep touch selection on readable content, links, and editable fields. */
+@media (pointer: coarse), (display-mode: standalone) {
+  :where(
+    button,
+    summary,
+    [role="option"],
+    [role="menuitem"],
+    [role="menuitemradio"],
+    .app-header,
+    .bottom-nav,
+    .timeline-heading,
+    .entries-heading,
+    .sleep-copy,
+    .event-row,
+    .settings-label,
+    .field-label,
+    .checkbox,
+    .sheet-header,
+    .settings-list a,
+    a.primary
+  ) {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  :where(input, textarea, [contenteditable="true"], .error) {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+}
+:where(
+  button,
+  summary,
+  [role="option"],
+  [role="menuitem"],
+  [role="menuitemradio"],
+  .settings-list a,
+  a.primary
+) {
+  touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
 button,
@@ -46,6 +80,7 @@ button {
     transform var(--duration-feedback);
 }
 button:active:not(:disabled) {
+  transition-duration: var(--duration-press);
   transform: scale(0.97);
 }
 svg {
@@ -328,8 +363,10 @@ small,
   border-radius: var(--radius-control);
   font-weight: var(--font-weight-label);
 }
-.add-list button:hover,
-.add-list button:focus-visible {
+.add-list button:is(:active, :focus-visible),
+.settings-list :is(button, a):is(:active, :focus-visible),
+.settings-back:active,
+summary:active {
   background: var(--color-accent-soft);
 }
 .sleep-link {
@@ -529,7 +566,22 @@ small,
   border: 1px solid var(--color-line);
   box-shadow: var(--shadow-nav);
 }
+/* Three equal targets, with one moving highlight beneath the two tabs. */
+.bottom-nav::before {
+  content: "";
+  position: absolute;
+  inset-block: var(--nav-spacing);
+  left: var(--nav-spacing);
+  width: calc((100% - 4 * var(--nav-spacing)) / 3);
+  border-radius: inherit;
+  background: var(--color-accent-soft);
+  pointer-events: none;
+}
+.bottom-nav:has(button:nth-child(2)[aria-current])::before {
+  transform: translateX(calc(100% + var(--nav-spacing)));
+}
 .bottom-nav button {
+  position: relative;
   flex: 1;
   display: grid;
   place-items: center;
@@ -542,7 +594,6 @@ small,
   background: var(--color-action);
 }
 .bottom-nav [aria-current] {
-  background: var(--color-accent-soft);
   color: var(--color-accent);
 }
 .notice {
@@ -630,6 +681,7 @@ textarea {
 .child-menu [role="menu"] {
   max-height: min(340px, var(--available-height));
   overflow: auto;
+  overscroll-behavior-y: contain;
   padding: 5px;
 }
 .options [role="option"],
@@ -1161,7 +1213,12 @@ summary {
     display: none;
   }
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
+  .add-list button:hover,
+  .settings-list :is(button, a):hover,
+  .settings-back:hover {
+    background: var(--color-accent-soft);
+  }
   .snapshot:hover {
     border-color: var(--color-accent);
     transform: translateY(-2px);
@@ -1179,9 +1236,9 @@ summary {
     translate: 0 9px;
   }
 }
-@keyframes focus-icon {
+@keyframes show-view {
   from {
-    transform: scale(0.8) translateY(2px);
+    opacity: 0.55;
   }
 }
 @keyframes spin {
@@ -1201,13 +1258,15 @@ summary {
   .confirmed,
   .options,
   .notice,
-  .today-tools,
-  .trend,
-  .timeline {
+  .filter-panel {
     animation: enter var(--duration-feedback) ease-out;
   }
-  .bottom-nav [aria-current] svg {
-    animation: focus-icon var(--duration-feedback) ease-out;
+  .today-tools,
+  .timeline-view {
+    animation: show-view var(--duration-feedback) ease-out;
+  }
+  .bottom-nav::before {
+    transition: transform var(--duration-feedback) var(--ease-sheet);
   }
   .sync-status:disabled > svg {
     animation: spin 1s linear infinite;
@@ -1358,10 +1417,6 @@ summary {
 .settings-list > :not(.danger) svg:first-child,
 .settings-add {
   color: var(--color-accent);
-}
-.settings-list :is(button, a):is(:hover, :focus-visible),
-.settings-back:hover {
-  background: var(--color-accent-soft);
 }
 .settings-list :focus-visible {
   outline-offset: -3px;

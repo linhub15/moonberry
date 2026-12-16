@@ -80,6 +80,12 @@ function journalClock(zone: string) {
     dateInput: (ms: number) => local(ms).format("YYYY-MM-DDTHH:mm"),
   };
 }
+function scrollToTop() {
+  window.scrollTo({
+    top: 0,
+    behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+  });
+}
 function lastLogged(ms: number) {
   return ms < 60000 ? "Just now" : `Last ${duration(ms)} ago`;
 }
@@ -312,7 +318,7 @@ function ChildJournal({
   function openHome() {
     // Only consume the history entry we created. At Home the OS owns Back.
     if (timeline) router.history.back();
-    else window.scrollTo(0, 0);
+    else scrollToTop();
   }
   function openTimeline(category: string = "") {
     resetFilters();
@@ -643,7 +649,7 @@ function ChildJournal({
             {guide}
           </div>
         ) : (
-          <>
+          <div className="timeline-view">
             <div className="timeline-controls">
               <Dropdown
                 label="Category"
@@ -873,7 +879,7 @@ function ChildJournal({
                 </Button>
               )}
             </section>
-          </>
+          </div>
         )}
       </main>
       <nav className="bottom-nav" aria-label="Main navigation">
@@ -889,7 +895,7 @@ function ChildJournal({
           aria-label="Timeline"
           title="Timeline"
           aria-current={timeline ? "page" : undefined}
-          onClick={() => openTimeline()}
+          onClick={() => (timeline ? scrollToTop() : openTimeline())}
         >
           <Timeline />
         </Button>

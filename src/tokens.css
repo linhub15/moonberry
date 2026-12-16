@@ -73,6 +73,7 @@
   --shadow-menu: 0 8px 40px #23204126;
   --shadow-nav: 0 6px 30px #21144924, 0 2px 6px #2114490c;
   --shadow-sheet: 0 24px 100px #24183230;
+  --duration-press: 75ms;
   --duration-feedback: 160ms;
   --duration-sheet: 210ms;
   --ease-sheet: cubic-bezier(0.2, 0.8, 0.2, 1);
