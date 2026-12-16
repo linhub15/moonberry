@@ -2,10 +2,11 @@ import { createFileRoute } from "@tanstack/react-router";
 import { env } from "cloudflare:workers";
 
 import { babyAge, genders } from "#/lib/child";
-import { parent, reply } from "#/lib/family";
+import { parent } from "#/lib/family";
 import { sendMail } from "#/lib/mail";
 import { hashPassword } from "#/lib/password";
 import { notify } from "#/lib/realtime";
+import { reply } from "#/lib/reply";
 import { localDate, namedZone } from "#/lib/time";
 
 const clean = (value: unknown) => (typeof value === "string" ? value.trim() : "");
@@ -36,7 +37,6 @@ async function accept(body: Record<string, unknown>) {
   const credential = await hashPassword(password);
   const id = crypto.randomUUID();
   const now = Date.now();
-  // D1 runs this batch transactionally. Only the request that inserts a user can take the seat.
   const [created] = await env.DB.batch([
     env.DB.prepare(`INSERT OR IGNORE INTO user(id,name,email,email_verified,username,display_username,created_at,updated_at)
  SELECT ?,?,?,0,?,?,?,? FROM households WHERE invite_hash=? AND invite_email=? AND expires>?
@@ -62,6 +62,7 @@ async function accept(body: Record<string, unknown>) {
       "UPDATE households SET invite_hash=NULL,invite_email=NULL,expires=NULL WHERE id=(SELECT household_id FROM members WHERE user_id=?) AND EXISTS(SELECT 1 FROM members WHERE user_id=?)",
     ).bind(id, id),
   ]);
+  if (!created) throw new Error("Missing household update result");
   if (created.meta.changes) notify(invited.id, "family");
   return created.meta.changes ? reply({ ok: true }) : invalid();
 }
@@ -134,7 +135,6 @@ export const Route = createFileRoute("/api/family")({
           notify(member.household_id, "family");
           return reply({ label, timezone });
         }
-        // Keep the combined profile action for installed clients during rollout.
         const combined = body.action === "profile";
         if (combined || body.action === "editChild" || body.action === "addChild") {
           const name = clean(body.child);
@@ -144,7 +144,6 @@ export const Route = createFileRoute("/api/family")({
           const id = adding ? crypto.randomUUID() : clean(body.childId);
           if (combined && (!label || label.length > 60))
             return reply({ error: "Check both names and the selected child." }, 400);
-          // Older clients only send names. Preserve their child's other fields.
           const current = member.children.find((c) => c.id === id);
           if (!adding && !current)
             return reply({ error: "Choose a child in your household." }, 400);

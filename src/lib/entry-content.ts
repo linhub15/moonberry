@@ -1,4 +1,3 @@
-// In display order for Add entry and Timeline. Keep search independent of React.
 export const entryContent = {
   food: { label: "Milk & food", icon: "Milk" },
   diaper: { label: "Diaper", icon: "Baby" },

@@ -1,9 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync, chmodSync } from "node:fs";
+import { parseEnv } from "node:util";
 
-import { parse } from "dotenv";
 const original = existsSync(".env") ? readFileSync(".env", "utf8") : "";
-const values = parse(original);
+const values = parseEnv(original);
 const secrets = {
   BETTER_AUTH_SECRET:
     values.BETTER_AUTH_SECRET && !values.BETTER_AUTH_SECRET.includes("replace")

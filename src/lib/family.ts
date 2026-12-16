@@ -4,10 +4,6 @@ import { env } from "cloudflare:workers";
 import { auth } from "./auth";
 import type { Child } from "./child";
 
-export function reply(data: unknown, status = 200) {
-  return Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
-}
-
 export async function parent(request: Request) {
   const session = await auth.api.getSession({ headers: request.headers });
   if (!session) return null;

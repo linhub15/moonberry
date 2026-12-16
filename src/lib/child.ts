@@ -8,7 +8,6 @@ export type Child = {
   gender: (typeof genders)[number] | null;
 };
 
-// Compare calendar dates without letting daylight saving changes shorten a day.
 export function ageUnits(birthdate: string | null, today: string) {
   if (!birthdate) return null;
   const birth = moment.utc(birthdate, "YYYY-MM-DD", true);

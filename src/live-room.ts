@@ -5,7 +5,6 @@ import type {
 } from "@cloudflare/workers-types";
 declare const WebSocketPair: typeof Pair;
 
-// Hibernation retains the sockets without a resident Worker, timer or database.
 export class LiveRoom {
   constructor(private state: DurableObjectState) {}
   fetch(request: Request) {
@@ -23,7 +22,7 @@ export class LiveRoom {
     }
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket")
       return new Response(null, { status: 426 });
-    const [client, server] = Object.values(new WebSocketPair());
+    const { 0: client, 1: server } = new WebSocketPair();
     this.state.acceptWebSocket(server);
     const init = { status: 101, webSocket: client };
     return new Response(null, init);

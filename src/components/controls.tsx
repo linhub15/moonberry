@@ -31,7 +31,11 @@ export function Sheet({
             <Drawer.Popup className="sheet">
               <header className="sheet-header">
                 <Drawer.Title>{title}</Drawer.Title>
-                <Drawer.Close className="close" aria-label="Close" data-base-ui-swipe-ignore>
+                <Drawer.Close
+                  className="close min-h-touch min-w-touch text-muted"
+                  aria-label="Close"
+                  data-base-ui-swipe-ignore
+                >
                   <X size={21} />
                 </Drawer.Close>
               </header>
@@ -55,9 +59,9 @@ type DropdownItem = { value: string; label: string; icon?: ReactNode };
 
 function itemLabel(item: DropdownItem) {
   return item.icon ? (
-    <span className="dropdown-item">
+    <span className="flex items-center gap-inline">
       {item.icon}
-      <span>{item.label}</span>
+      <span className="truncate">{item.label}</span>
     </span>
   ) : (
     item.label
@@ -113,3 +117,6 @@ export function Dropdown({
     </Select.Root>
   );
 }
+
+export const dropdownOptions = (values: string[]) =>
+  values.map((value) => ({ value, label: value }));

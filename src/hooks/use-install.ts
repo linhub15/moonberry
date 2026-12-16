@@ -28,16 +28,16 @@ export function useInstall() {
     }
     function installed() {
       installedHere = true;
-      revision++;
+      revision += 1;
       hide();
     }
     async function check() {
-      const current = ++revision;
+      revision += 1;
+      const current = revision;
       if (standalone.matches || device.standalone || installedHere) {
         hide();
         return;
       }
-      // The only related web apps declared in our manifests are Moonberry itself.
       try {
         const apps = await device.getInstalledRelatedApps?.();
         if (current !== revision) return;
@@ -45,9 +45,7 @@ export function useInstall() {
           hide();
           return;
         }
-      } catch {
-        // Keep manual install instructions available if the browser blocks detection.
-      }
+      } catch {}
       if (current === revision) setAvailable(true);
     }
     function capture(event: Event) {
@@ -56,15 +54,16 @@ export function useInstall() {
       setPrompt(event as InstallPrompt);
       void check();
     }
-    void check();
-    standalone.addEventListener("change", check);
-    window.addEventListener("focus", check);
+    const refresh = () => void check();
+    refresh();
+    standalone.addEventListener("change", refresh);
+    window.addEventListener("focus", refresh);
     window.addEventListener("appinstalled", installed);
     window.addEventListener("beforeinstallprompt", capture);
     return () => {
-      revision++;
-      standalone.removeEventListener("change", check);
-      window.removeEventListener("focus", check);
+      revision += 1;
+      standalone.removeEventListener("change", refresh);
+      window.removeEventListener("focus", refresh);
       window.removeEventListener("appinstalled", installed);
       window.removeEventListener("beforeinstallprompt", capture);
     };

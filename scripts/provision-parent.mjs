@@ -2,9 +2,9 @@ import { randomBytes } from "node:crypto";
 import { chmodSync, readFileSync, writeFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { parseEnv } from "node:util";
 
 import { runMain } from "cf";
-import { parse } from "dotenv";
 
 import { hashPassword } from "../src/lib/password.ts";
 import { databaseArgs } from "./cloudflare.mjs";
@@ -19,7 +19,7 @@ if (mode && mode !== "--new-household") throw new Error("Unknown setup mode");
 const newHousehold = mode === "--new-household";
 const key = target === "--remote" ? "PARENT_PASSWORD" : "LOCAL_PARENT_PASSWORD";
 const original = readFileSync(".env", "utf8");
-const config = parse(original);
+const config = parseEnv(original);
 if (!newHousehold && config.PARENT_EMAIL && config.PARENT_EMAIL !== email)
   throw new Error("Parent already configured.");
 const password = (!newHousehold && config[key]) || randomBytes(24).toString("base64url");

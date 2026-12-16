@@ -42,6 +42,8 @@ async function openJournal(page: Page, sleep?: "awake" | "asleep") {
     };
   }
   const events = Array.from({ length: 18 }, (_, i) => diaper(10 + i * 35));
+  const [latest] = events;
+  if (!latest) throw new Error("Expected a sample entry");
   if (sleep) {
     const awake = sleep === "awake";
     events.push(
@@ -127,7 +129,7 @@ async function openJournal(page: Page, sleep?: "awake" | "asleep") {
   await expect(page.getByRole("button", { name: /Mia/ })).toBeVisible();
   await expect.poll(() => !!live).toBe(true);
   return {
-    latest: events[0],
+    latest,
     edited: () => edited,
     remoteDiaper() {
       events.push({ ...diaper(1), author: "Sam", userId: "partner", editedBy: "Sam" });
@@ -369,7 +371,7 @@ test("Timeline uses the same category icons and order as Add entry", async ({ pa
   await page.screenshot({ path: testInfo.outputPath("categories.png"), animations: "disabled" });
   for (const [i, choice] of choices.entries()) {
     const option = options.nth(i + 1);
-    await expect(option).toHaveText(choice.label!);
+    await expect(option).toHaveText(choice.label);
     await expect(option.locator(".category-icon svg")).toHaveAttribute("class", choice.icon!);
     await expect(option.locator(".category-icon")).toHaveCSS("color", choice.color);
   }
@@ -379,5 +381,51 @@ test("Timeline uses the same category icons and order as Add entry", async ({ pa
     "class",
     choices.find((c) => c.label === "Diaper")!.icon!,
   );
+  journal.verify();
+});
+
+test("journal reacts to network changes without losing the selected timeline", async ({
+  page,
+  context,
+}) => {
+  const journal = await openJournal(page);
+  await page.locator(".snapshot.diaper").tap();
+  const heading = page.getByRole("heading", { name: /Entries/ });
+  await expect(heading).toContainText("18");
+  await context.setOffline(true);
+  await expect(page.getByText(/Offline\. Reconnect/)).toBeVisible();
+  await expect(heading).toContainText("18");
+  await context.setOffline(false);
+  await expect(page.getByText(/Offline\. Reconnect/)).toBeHidden();
+  await expect(page.locator(".timeline-controls")).toContainText("Diaper");
+  journal.verify();
+});
+
+test("timeline entry press covers the padded row and opens the editor", async ({
+  page,
+}, testInfo) => {
+  const journal = await openJournal(page);
+  await page.getByRole("button", { name: "Timeline", exact: true }).tap();
+  const row = page.locator(".event-row").nth(1);
+  await expect(row).toBeVisible();
+  await page.locator(".timeline").evaluate((list) => list.scrollIntoView());
+  await page.screenshot({ path: testInfo.outputPath("timeline.png"), animations: "disabled" });
+  const bounds = await row.boundingBox();
+  if (!bounds) throw new Error("Missing entry");
+  const highlight = await page
+    .locator(".entries-heading .count")
+    .evaluate((badge) => getComputedStyle(badge).backgroundColor);
+  const background = () =>
+    row.evaluate((entry) => getComputedStyle(entry, "::after").backgroundColor);
+  expect(await background()).not.toBe(highlight);
+  await page.mouse.move(bounds.x + 5, bounds.y + 12);
+  await page.mouse.down();
+  await expect.poll(background).toBe(highlight);
+  await page.screenshot({
+    path: testInfo.outputPath("timeline-pressed.png"),
+    animations: "disabled",
+  });
+  await page.mouse.up();
+  await expect(page.getByRole("dialog")).toBeVisible();
   journal.verify();
 });

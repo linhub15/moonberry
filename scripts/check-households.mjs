@@ -1,10 +1,10 @@
 // Run against a disposable local database with two separately provisioned owners.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { parseEnv } from "node:util";
 
-import { parse } from "dotenv";
 const origin = "http://localhost:" + Number(process.env.TEST_PORT || 3000);
-const config = parse(readFileSync(".env"));
+const config = parseEnv(readFileSync(".env", "utf8"));
 async function login(email, password) {
   const res = await fetch(origin + "/api/auth/sign-in/email", {
     method: "POST",

@@ -1,17 +1,18 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  type CareEvent,
+  type Kind,
   csv,
   readStoredEvent,
   matches,
   overlappingSleep,
-  previousInterval,
+  previousIntervals,
   sleepViews,
   summarize,
   validateDraft,
   weightGrams,
 } from "./events";
-import type { CareEvent, Kind } from "./events";
 const base = Date.UTC(2026, 9, 31, 9);
 function entry(kind: Kind, minutes: number, extra: Partial<CareEvent> = {}): CareEvent {
   return {
@@ -55,9 +56,9 @@ describe("sleep reconciliation", () => {
     const late = entry("food", 75, { createdAt: base + 120 * 60000 });
     const earlier = entry("food", 60);
     const v = sleepViews([late, s, earlier])[0];
-    expect(v.end).toBe(earlier.start);
-    expect(v.estimated).toBe(true);
-    expect(v.source?.id).toBe(earlier.id);
+    expect(v?.end).toBe(earlier.start);
+    expect(v?.estimated).toBe(true);
+    expect(v?.source?.id).toBe(earlier.id);
   });
   it("explicit corrections take precedence", () => {
     const s = entry("sleep", 0, { end: base + 65 * 60000 });
@@ -79,17 +80,17 @@ describe("sleep reconciliation", () => {
   });
   it("recalculates from remaining evidence", () => {
     const next = entry("food", 90);
-    expect(sleepViews([entry("sleep", 0), entry("food", 60, { deleted: true }), next])[0].end).toBe(
-      next.start,
-    );
+    expect(
+      sleepViews([entry("sleep", 0), entry("food", 60, { deleted: true }), next])[0]?.end,
+    ).toBe(next.start);
   });
   it("keeps a later sleep independent from a backdated feed", () => {
     const views = sleepViews([entry("sleep", 0), entry("sleep", 180), entry("food", 60)]);
-    expect(views[0].end).toBe(base + 60 * 60000);
+    expect(views[0]?.end).toBe(base + 60 * 60000);
     expect(views[1]).toMatchObject({ end: null, incomplete: false });
   });
   it("marks an earlier unclosed sleep incomplete", () => {
-    expect(sleepViews([entry("sleep", 0), entry("sleep", 180)])[0].incomplete).toBe(true);
+    expect(sleepViews([entry("sleep", 0), entry("sleep", 180)])[0]?.incomplete).toBe(true);
   });
 });
 it("moving the only feeding outside a sleep interval preserves an unknown wake-up", () => {
@@ -111,7 +112,29 @@ describe("reports", () => {
     const a = entry("food", 0, { author: "Sam" }),
       b = entry("food", 30),
       c = entry("food", 90, { author: "Sam" });
-    expect(previousInterval(c, [a, b, c])).toBe(60 * 60000);
+    expect(previousIntervals([a, b, c]).get(c.id)).toBe(60 * 60000);
+  });
+  it("uses strictly earlier times per kind without sorting the original journal", () => {
+    const first = entry("food", 0);
+    const second = entry("food", 20);
+    const tied = entry("food", 20);
+    const third = entry("food", 35);
+    const rows = [
+      third,
+      second,
+      entry("diaper", 30),
+      first,
+      entry("food", 32, { deleted: true }),
+      tied,
+    ];
+    expect(previousIntervals(rows)).toEqual(
+      new Map([
+        [second.id, 20 * 60000],
+        [tied.id, 20 * 60000],
+        [third.id, 15 * 60000],
+      ]),
+    );
+    expect(rows[0]).toBe(third);
   });
   it("combines text, caregiver and tags", () => {
     const e = entry("note", 0, { notes: "Spit-up after feed", tags: ["fussy", "spit-up"] });
@@ -171,7 +194,14 @@ it("keeps unclassified bottles separate and never invents a nursing volume", () 
 it("normalizes weights and rejects invalid measurements", () => {
   expect(weightGrams(entry("weight", 0, { amount: 4.125, unit: "kg" }))).toBe(4125);
   expect(weightGrams(entry("weight", 1, { amount: 4125, unit: "g" }))).toBe(4125);
-  for (const amount of [null, 0, -1, 0.0001])
-    expect(() => validateDraft(entry("weight", 0, { amount, unit: "kg" }))).toThrow();
-  expect(() => validateDraft(entry("weight", 0, { amount: 4, unit: "mL" }))).toThrow();
+  expect(() => validateDraft(entry("weight", 0, { amount: -1, unit: "kg" }))).toThrow(
+    "Invalid amount",
+  );
+  for (const amount of [null, 0, 0.0001])
+    expect(() => validateDraft(entry("weight", 0, { amount, unit: "kg" }))).toThrow(
+      "Enter a positive weight",
+    );
+  expect(() => validateDraft(entry("weight", 0, { amount: 4, unit: "mL" }))).toThrow(
+    "Enter a positive weight",
+  );
 });

@@ -1,0 +1,9 @@
+{
+  "$schema": "./node_modules/knip/schema.json",
+  "entry": [
+    "src/worker.ts",
+    "public/sw.js",
+    "scripts/{check-households,mcp-smoke,provision-parent,smoke-test,upload-mail,upload-secrets}.mjs"
+  ],
+  "ignore": ["src/route_tree.gen.ts"]
+}

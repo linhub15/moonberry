@@ -4,15 +4,14 @@ import { env } from "cloudflare:workers";
 import { auth } from "#/lib/auth";
 import { readStoredEvent } from "#/lib/events";
 import { saveEvent } from "#/lib/journal";
-const response = (data: unknown, status = 200) =>
-  Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
+import { reply as response } from "#/lib/reply";
+
 async function session(request: Request) {
   const childId = request.headers.get("X-Moonberry-Child");
   const expected = request.headers.get("X-Moonberry-User");
   if (!expected || !childId) return null;
   const session = await auth.api.getSession({ headers: request.headers });
   if (session?.user.id !== expected) return null;
-  // One indexed membership check per page. No need to read siblings or invitations.
   const member = await env.DB.prepare(
     "SELECT m.household_id,m.label FROM members m JOIN children c ON c.household_id=m.household_id WHERE m.user_id=? AND c.id=?",
   )
@@ -30,9 +29,6 @@ export const Route = createFileRoute("/api/events")({
         const cursor = Number(params.get("cursor") || 0);
         if (!Number.isSafeInteger(cursor) || cursor < 0)
           return response({ error: "Invalid cursor" }, 400);
-        // Pair page one with a high-water mark in the same D1 transaction.
-        // Keyset paging never skips rows when a concurrent write changes a page.
-        // After the last page the client reads changes since the original mark.
         if (params.has("snapshot")) {
           const after = params.get("after") ?? "";
           const page = env.DB.prepare(
@@ -48,11 +44,12 @@ export const Route = createFileRoute("/api/events")({
                   ).bind(who.childId),
                 ],
           );
+          if (!rows || (!after && !mark?.results[0])) throw new Error("Missing journal snapshot");
           const entries = rows.results as { id: string; document: string }[];
           return response({
             events: entries.slice(0, 250).map((r) => readStoredEvent(JSON.parse(r.document))),
             cursor: mark ? Number((mark.results[0] as { seq: number }).seq) : cursor,
-            after: entries.length > 250 ? entries[249].id : null,
+            after: entries.length > 250 ? entries[249]?.id : null,
           });
         }
         const { results } = await env.DB.prepare(

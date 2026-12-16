@@ -2,7 +2,7 @@ import { runMain } from "cf";
 
 import config from "../cloudflare.config.ts";
 
-export const worker = config.worker;
+const worker = config.worker;
 
 // The cf CLI defaults to production. Require an explicit target before building
 // arguments. The local path override is useful for disposable test databases.

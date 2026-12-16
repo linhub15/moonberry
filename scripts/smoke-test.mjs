@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { parseEnv } from "node:util";
 
-import { parse } from "dotenv";
-const config = parse(readFileSync(".env", "utf8"));
+const config = parseEnv(readFileSync(".env", "utf8"));
 const origin = process.env.TEST_URL || "http://localhost:3000";
 const login = await fetch(`${origin}/api/auth/sign-in/email`, {
   method: "POST",

@@ -1,4 +1,3 @@
-// Native Web Crypto avoids a JavaScript password KDF exceeding Workers Free CPU limits.
 const hex = (bytes: Uint8Array) =>
   Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 async function derive(password: string, salt: string) {

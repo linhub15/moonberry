@@ -18,6 +18,8 @@ import { useState } from "react";
 
 import { authClient } from "#/lib/auth_client";
 import { babyAge, type Child } from "#/lib/child";
+import { familyAction } from "#/lib/family-client";
+import { formText } from "#/lib/form-text";
 
 import { Sheet } from "./controls";
 export type Member = {
@@ -30,17 +32,6 @@ export type Member = {
   partner: string | null;
   invited: string | null;
 };
-
-export async function familyAction(action: string, fields: Record<string, unknown>) {
-  const response = await fetch("/api/family", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action, ...fields }),
-  });
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error || "Could not update your household.");
-  return data;
-}
 
 const genderOptions = [
   { value: "Boy", label: "Male" },
@@ -200,66 +191,64 @@ export function FamilySettings({
     setMessage("");
     navigate(next);
   }
-  async function submit(
-    action: "account" | "editChild" | "addChild" | "password" | "cancel" | "invite" | "logout",
-    form?: HTMLFormElement,
-  ) {
+  type Action = "account" | "editChild" | "addChild" | "password" | "cancel" | "invite" | "logout";
+  async function submit(action: Action, form?: HTMLFormElement) {
     setBusy(true);
     setMessage("");
+    await updateFamily(action, form)
+      .catch((error: unknown) => setMessage(error instanceof Error ? error.message : "Try again."))
+      .finally(() => setBusy(false));
+  }
+
+  async function updateFamily(action: Action, form?: HTMLFormElement) {
     const fields = Object.fromEntries(new FormData(form));
-    try {
-      if (action === "logout") {
-        await logout();
-        return;
-      }
-      if (action === "password") {
-        const result = await authClient.changePassword({
-          currentPassword: String(fields.current),
-          newPassword: String(fields.password),
-          revokeOtherSessions: true,
-        });
-        if (result.error) throw new Error("Check your current password and try again.");
-        form?.reset();
-        setMessage("Password changed. Other devices were signed out.");
-        return;
-      }
-      const result = await familyAction(action, { ...fields, userId: member.user_id });
-      if (action === "account") {
-        setAccountName(result.label);
-        update({ ...member, label: result.label, timezone: result.timezone });
-        setMessage("Account settings saved.");
-        return;
-      }
-      if (action === "editChild" || action === "addChild") {
-        update({
-          ...member,
-          children:
-            action === "addChild"
-              ? [...member.children, result.child]
-              : member.children.map((c) => (c.id === result.child.id ? result.child : c)),
-        });
-        if (action === "addChild") select(result.child.id);
-        close();
-        return;
-      }
+    if (action === "logout") {
+      await logout();
+      return;
+    }
+    if (action === "password") {
+      const result = await authClient.changePassword({
+        currentPassword: formText(fields.current),
+        newPassword: formText(fields.password),
+        revokeOtherSessions: true,
+      });
+      if (result.error) throw new Error("Check your current password and try again.");
+      form?.reset();
+      setMessage("Password changed. Other devices were signed out.");
+      return;
+    }
+    const result = await familyAction(action, { ...fields, userId: member.user_id });
+    if (action === "account") {
+      setAccountName(result.label);
+      update({ ...member, label: result.label, timezone: result.timezone });
+      setMessage("Account settings saved.");
+      return;
+    }
+    if (action === "editChild" || action === "addChild") {
       update({
         ...member,
-        invited: action === "invite" ? String(fields.email).trim().toLowerCase() : null,
+        children:
+          action === "addChild"
+            ? [...member.children, result.child]
+            : member.children.map((c) => (c.id === result.child.id ? result.child : c)),
       });
-      setDraft(result.draft || "");
-      setLink(result.link || "");
-      setMessage(
-        action === "cancel"
-          ? "Invitation cancelled."
-          : result.sent
-            ? "Invitation sent. It expires in 24 hours."
-            : "Automatic delivery unavailable. Send the invitation below within 24 hours.",
-      );
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Try again.");
-    } finally {
-      setBusy(false);
+      if (action === "addChild") select(result.child.id);
+      close();
+      return;
     }
+    update({
+      ...member,
+      invited: action === "invite" ? formText(fields.email).trim().toLowerCase() : null,
+    });
+    setDraft(result.draft || "");
+    setLink(result.link || "");
+    setMessage(
+      action === "cancel"
+        ? "Invitation cancelled."
+        : result.sent
+          ? "Invitation sent. It expires in 24 hours."
+          : "Automatic delivery unavailable. Send the invitation below within 24 hours.",
+    );
   }
   return (
     <Sheet

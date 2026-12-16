@@ -66,8 +66,6 @@ export default {
         resource_name: "Moonberry",
       },
       scopesSupported: scopes,
-      // The provider advertises these in discovery and the 401 challenge.
-      // Consent can still narrow the grant to read-only. serve checks each token.
       requiredScopes: scopes,
       authorizeEndpoint: "/authorize",
       tokenEndpoint: "/token",

@@ -1,4 +1,3 @@
-// @vitest-environment node
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -77,7 +76,7 @@ it("edits only the chosen household child and leaves both caregiver names intact
     partner: "Jo",
     children: [{ name: "May", birthdate: "2026-01-02", gender: "Girl" }],
   });
-  expect((await memberFor("else"))?.children[0].name).toBe("Eva");
+  expect((await memberFor("else"))?.children[0]?.name).toBe("Eva");
 });
 
 it("keeps timezone preferences per caregiver and preserves them for older clients", async () => {

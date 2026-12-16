@@ -106,7 +106,24 @@ Logging a feed during unfinished sleep infers a wake-up at the feed's event time
 
 Reports use full child history for time-between-event calculations before filtering displayed rows. CSV exports contain active filters, attribution, event times, recording times, details and estimated sleep status. The change stream retains revisions and deletion records for synchronization; deletion removes an entry from normal views, not from its audit history.
 
+## React and Tailwind
+
+The Vite React plugin runs the experimental Rust React Compiler from `oxc-transform-react` for client code. The target is React 19. Compiler errors fail the build. When upgrading the Vite React plugin, check its supported `oxc-transform-react` peer range and run the mobile suite against the compiled app.
+
+Keep journal history calculations independent of clock ticks. Timeline filters and previews use the same matching function. Intervals use the full history before filtering, including when exporting CSV.
+
+Use the semantic tokens in `src/tokens.css` for both themes. Keep complete utility names in JSX or static variant maps so Tailwind can discover them. The app stylesheet scans routes and components recursively. Use the base and components layers for shared rules so utilities can override them. `pnpm fmt` sorts classes using the app stylesheet.
+
 ## Verification
+
+Vite+ runs the quality checks using the project's pinned dependencies. Configure lint and formatting in `vite.config.ts`. Keep the Vite alias in `package.json` and the override in `pnpm-workspace.yaml` aligned with the core version required by Vite+ when upgrading.
+
+- `pnpm typecheck` runs the Vite+ Rust type checker (`tsrs`) alone. The TypeScript package supplies tooling peers. No project script invokes a separate `tsc` pass.
+- `pnpm knip` reports unused files, exports and packages. Register standalone commands and other entry points that lack an import in `knip.json`. Verify framework and Worker entry points before deleting reported files.
+- `pnpm lint` runs type-aware checks, including React hooks, accessible labels, duplicate imports, import cycles, unhandled promises and focused or skipped tests. Warnings fail the command. Tailwind checks cover ordering, duplicates, conflicts, unknown and deprecated classes, and partially constructed class names.
+- Keep app code in `src/` and `public/` comment-free. `pnpm lint` and `pnpm check` reject comments in JavaScript, TypeScript, JSX, TSX and CSS. The generated route tree is excluded. Keep explanations in documentation.
+- `pnpm lint:fix` applies automatic lint fixes. Use `pnpm fmt` (`vp fmt`) to format and sort imports and Tailwind classes or `pnpm fmt:check` to inspect without writing.
+- `pnpm check` runs Vite+ formatting, lint and type checks, then Knip, the unit suite and the Cloudflare build. The release script runs this same command.
 
 Run `pnpm test` for the source tests under `src/`. To check mobile flows, install Chromium once with `pnpm exec playwright install chromium`, then run `pnpm test:mobile`. It builds the app and starts its own preview on `127.0.0.1:4188`. The tests simulate touch in light and dark themes with synthetic journal data. They intercept API calls and WebSocket messages and block service workers. No parent account is needed.
 
@@ -115,7 +132,6 @@ Home screenshots and failure traces go to `test-results/`. After a build, use `p
 - `node scripts/mcp-smoke.mjs` exercises the local OAuth flow, token refresh, MCP tool discovery, reports, permission checks and revocation. With `TEST_WRITE=1` it also creates, updates and soft-deletes temporary local entries and checks retries and conflict handling.
 
 - On a disposable local database, provision both owners, then run `SECOND_EMAIL=anothername@example.com SECOND_PASSWORD_FILE=/path/to/password node scripts/check-households.mjs` to verify cross-household isolation. This writes and soft-deletes sample notes.
-- `pnpm check`: types, lint, formatting, tests and production build.
 - `node scripts/smoke-test.mjs`: local login, authorization, signup blocking and logout checks.
 - `TEST_WRITE=1 node scripts/smoke-test.mjs`: also creates and soft-deletes a temporary verification entry to test writes, deduplication and conflicts.
 - `TEST_URL=https://moonberry.birdy.workers.dev node scripts/smoke-test.mjs`: authentication-only deployed smoke check. Passwords and cookies are not printed.

@@ -1,5 +1,7 @@
 import { AuthorizationError, type GrantSummary } from "@cloudflare/workers-oauth-provider";
 
+import { formText } from "#/lib/form-text";
+
 import { parent } from "../lib/family";
 import { namedZone } from "../lib/time";
 import type { Bindings } from "../worker";
@@ -16,7 +18,6 @@ function page(title: string, body: string, headers = new Headers(), status = 200
   const nonce = crypto.randomUUID();
   headers.set("Content-Type", "text/html; charset=utf-8");
   headers.set("Cache-Control", "no-store");
-  // "no-referrer" also turns the Origin of browser form POSTs into "null".
   headers.set("Referrer-Policy", "same-origin");
   headers.set(
     "Content-Security-Policy",
@@ -80,7 +81,7 @@ export async function connections(req: Request, env: Bindings) {
           headers,
         );
       }
-      const handle = String(form.get("handle"));
+      const handle = formText(form.get("handle"));
       if (!form.has("allow")) {
         const denied = await oauth.denyConsent(req, handle);
         return redirect(denied.redirectTo, denied.headers);
@@ -94,7 +95,7 @@ export async function connections(req: Request, env: Bindings) {
       const props = {
         childId: selected.id,
         connection: crypto.randomUUID(),
-        timezone: namedZone(String(form.get("timezone") ?? "")),
+        timezone: namedZone(formText(form.get("timezone"))),
       };
       const { redirectTo } = await oauth.completeAuthorization({
         request,

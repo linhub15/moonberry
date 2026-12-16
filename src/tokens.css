@@ -1,6 +1,4 @@
-/* Moonberry's visual language. Tailwind utilities and app CSS share these values. */
 @theme static {
-  /* Keep the canvas colors in sync with the PWA manifests and startup HTML. */
   --color-canvas: light-dark(#f7f7fc, #171622);
   --color-surface: light-dark(white, #242233);
   --color-line: light-dark(#e8e6f0, #373448);
@@ -16,7 +14,6 @@
   --color-danger: light-dark(#ae3844, #ff9da7);
   --color-scrim: #16133166;
 
-  /* Journal icons pair a foreground with a pale background. */
   --color-food: #af5619;
   --color-food-tint: #ffead5;
   --color-diaper: #167458;
@@ -30,7 +27,6 @@
   --color-activity: #956207;
   --color-activity-tint: #fff1bf;
 
-  /* Use size and ink color first. Reserve emphasis for headings and totals. */
   --font-sans: Nunito, system-ui, sans-serif;
   --font-weight-body: 425;
   --font-weight-label: 500;

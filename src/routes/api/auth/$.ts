@@ -1,7 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { auth } from "#/lib/auth";
-// Keep the public auth surface limited to the flows used by this private deployment.
 async function handle(request: Request) {
   const path = new URL(request.url).pathname;
   if (

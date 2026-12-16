@@ -60,7 +60,6 @@ export interface CareEvent {
   wasWakeEvidence: boolean;
   previousStarts?: number[];
 }
-// Keep retired entries readable and editable without rewriting the change log.
 export function readStoredEvent(
   event: CareEvent | (Omit<CareEvent, "kind"> & { kind: "burp" }),
 ): CareEvent {
@@ -92,17 +91,19 @@ export function sleepViews(events: CareEvent[]): SleepView[] {
     if (event.end !== null)
       return { event, end: event.end, estimated: false, source: null, incomplete: false };
     const boundary = sleeps[i + 1]?.start ?? Infinity;
-    while (foodIndex < foods.length && foods[foodIndex].start < event.start) foodIndex++;
     let source: CareEvent | null = null;
     let removedEvidence = false;
-    while (evidenceIndex < previousEvidence.length && previousEvidence[evidenceIndex] < event.start)
+    while (evidenceIndex < previousEvidence.length) {
+      const previous = previousEvidence[evidenceIndex];
+      if (previous === undefined || previous >= boundary) break;
       evidenceIndex++;
-    while (evidenceIndex < previousEvidence.length && previousEvidence[evidenceIndex] < boundary) {
-      removedEvidence = true;
-      evidenceIndex++;
+      if (previous >= event.start) removedEvidence = true;
     }
-    while (foodIndex < foods.length && foods[foodIndex].start < boundary) {
-      const food = foods[foodIndex++];
+    while (foodIndex < foods.length) {
+      const food = foods[foodIndex];
+      if (!food || food.start >= boundary) break;
+      foodIndex++;
+      if (food.start < event.start) continue;
       if (!source && !food.deleted && !food.fedAsleep) source = food;
       if (food.wasWakeEvidence && (food.deleted || food.fedAsleep)) removedEvidence = true;
     }
@@ -144,26 +145,39 @@ export function matches(
     to: number;
   },
 ) {
-  const text =
-    `${e.title} ${e.notes} ${e.tags.join(" ")} ${entryContent[e.kind].label} ${detail(e)} ${e.kind === "food" ? e.side : ""}`.toLowerCase();
+  if (
+    e.deleted ||
+    e.start < f.from ||
+    e.start > f.to ||
+    (f.kind && e.kind !== f.kind) ||
+    (f.author && e.author !== f.author)
+  )
+    return false;
+  const query = f.query.trim().toLowerCase();
+  if (query) {
+    const text = `${e.title} ${e.notes} ${e.tags.join(" ")} ${entryContent[e.kind].label} ${detail(e)} ${e.kind === "food" ? e.side : ""}`;
+    if (!text.toLowerCase().includes(query)) return false;
+  }
   return (
-    !e.deleted &&
-    e.start >= f.from &&
-    e.start <= f.to &&
-    (!f.kind || e.kind === f.kind) &&
-    (!f.author || e.author === f.author) &&
-    text.includes(f.query.trim().toLowerCase()) &&
-    (!f.tags.length ||
-      (f.anyTag ? f.tags.some((t) => e.tags.includes(t)) : f.tags.every((t) => e.tags.includes(t))))
+    !f.tags.length ||
+    (f.anyTag ? f.tags.some((t) => e.tags.includes(t)) : f.tags.every((t) => e.tags.includes(t)))
   );
 }
-export function previousInterval(e: CareEvent, events: CareEvent[]) {
-  let previous = -Infinity;
-  for (const p of events)
-    if (!p.deleted && p.id !== e.id && p.kind === e.kind && p.start < e.start)
-      previous = Math.max(previous, p.start);
-  return previous === -Infinity ? null : e.start - previous;
+
+export function previousIntervals(events: CareEvent[]) {
+  const intervals = new Map<string, number>();
+  const latest = new Map<Kind, { start: number; previous?: number }>();
+  for (const event of events.filter((e) => !e.deleted).sort((a, b) => a.start - b.start)) {
+    const last = latest.get(event.kind);
+    if (last?.start !== event.start) {
+      latest.set(event.kind, { start: event.start, previous: last?.start });
+    }
+    const previous = latest.get(event.kind)?.previous;
+    if (previous !== undefined) intervals.set(event.id, event.start - previous);
+  }
+  return intervals;
 }
+
 export function summarize(
   events: CareEvent[],
   from: number,
@@ -210,7 +224,8 @@ export function summarize(
 }
 export function csv(events: CareEvent[], all: CareEvent[]) {
   const sleeps = new Map(sleepViews(all).map((s) => [s.event.id, s]));
-  const rows: unknown[][] = [
+  const intervals = previousIntervals(all);
+  const rows: (string | number)[][] = [
     [
       "Type",
       "Happened at",
@@ -237,7 +252,7 @@ export function csv(events: CareEvent[], all: CareEvent[]) {
   for (const e of events) {
     const s = sleeps.get(e.id);
     const end = s?.end ?? e.end;
-    const interval = previousInterval(e, all);
+    const interval = intervals.get(e.id) ?? null;
     rows.push([
       e.kind,
       new Date(e.start).toISOString(),
@@ -265,7 +280,7 @@ export function csv(events: CareEvent[], all: CareEvent[]) {
     .map((row) =>
       row
         .map((value) => {
-          let s = String(value ?? "");
+          let s = String(value);
           if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
           return `"${s.replaceAll('"', '""')}"`;
         })
@@ -277,9 +292,8 @@ export function validateDraft(value: unknown): EventDraft {
   if (!value || typeof value !== "object") throw new Error("Invalid entry");
   const v = value as Record<string, unknown>;
   const str = (key: string, max = 1000) => {
-    if (typeof v[key] !== "string" || (v[key] as string).length > max)
-      throw new Error(`Invalid ${key}`);
-    return (v[key] as string).trim();
+    if (typeof v[key] !== "string" || v[key].length > max) throw new Error(`Invalid ${key}`);
+    return v[key].trim();
   };
   const id = str("id", 36);
   if (!/^[a-f0-9-]{36}$/i.test(id)) throw new Error("Invalid entry ID");

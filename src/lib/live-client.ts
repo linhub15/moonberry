@@ -13,7 +13,6 @@ export function watchHousehold(refreshFamily: () => void) {
     journal();
   }
   function schedule(ms: number) {
-    // Failed upgrade attempts must not keep postponing the fallback poll.
     if (interval === ms) return;
     interval = ms;
     window.clearInterval(timer);
@@ -38,7 +37,6 @@ export function watchHousehold(refreshFamily: () => void) {
       refresh();
       return;
     }
-    // Usually subscribe before reading. Never hold up loading on a slow upgrade.
     fallback = window.setTimeout(refresh, 150);
     const url = new URL("/api/live", location.href);
     url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
@@ -51,7 +49,6 @@ export function watchHousehold(refreshFamily: () => void) {
     connection.addEventListener("open", () => {
       if (socket !== connection) return;
       window.clearTimeout(fallback);
-      // Catch up after subscribing so a racing save cannot fall in the gap.
       refresh();
       schedule(300_000);
     });

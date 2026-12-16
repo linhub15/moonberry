@@ -64,7 +64,7 @@ it("divides by 24 regardless of feed count or time since birth", () => {
   ];
   const { last24, periods } = insights(feeds, now, -Infinity);
   expect(last24.milkPerHour).toBe(7.5);
-  expect(periods[1].milkPerHour).toBe(5);
+  expect(periods[1]?.milkPerHour).toBe(5);
   expect(insights(feeds, now, ago(4)).last24.milkPerHour).toBe(7.5);
 });
 

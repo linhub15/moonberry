@@ -2,8 +2,8 @@ import "@tanstack/react-start/server-only";
 import { env } from "cloudflare:workers";
 
 import { overlappingSleep, readStoredEvent, validateDraft, type CareEvent } from "./events";
-import { reply as response } from "./family";
 import { notify } from "./realtime";
+import { reply as response } from "./reply";
 
 export async function saveEvent(
   who: { household_id: string; childId: string; user_id: string; label: string },
@@ -24,7 +24,6 @@ export async function saveEvent(
     ? readStoredEvent(JSON.parse(existing.document))
     : null;
   if (previous?.mutationId === draft.mutationId) return response({ event: previous });
-  // History recognizes a retry even if another caregiver subsequently edited the entry.
   const retry = await env.DB.prepare(
     "SELECT document FROM journal_changes WHERE child_id=? AND event_id = ? AND json_extract(document,'$.mutationId') = ? LIMIT 1",
   )
@@ -42,16 +41,17 @@ export async function saveEvent(
   if (!previous && draft.deleted) return response({ error: "Entry not found" }, 404);
   let sleepSequence: number | null = null;
   if (draft.kind === "sleep" && !draft.deleted) {
-    const snapshot = await env.DB.batch([
+    const [rows, mark] = await env.DB.batch([
       env.DB.prepare("SELECT document FROM journal_events WHERE child_id=?").bind(who.childId),
       env.DB.prepare(
         "SELECT COALESCE(MAX(seq),0) AS seq FROM journal_changes WHERE child_id=?",
       ).bind(who.childId),
     ]);
-    const history = (snapshot[0].results as { document: string }[]).map((r) =>
+    if (!rows || !mark?.results[0]) throw new Error("Missing journal snapshot");
+    const history = (rows.results as { document: string }[]).map((r) =>
       readStoredEvent(JSON.parse(r.document)),
     );
-    sleepSequence = Number((snapshot[1].results[0] as { seq: number }).seq);
+    sleepSequence = Number((mark.results[0] as { seq: number }).seq);
     if (overlappingSleep(draft as CareEvent, history))
       return response(
         {

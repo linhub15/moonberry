@@ -30,7 +30,6 @@ type Topic = {
   refs: (keyof typeof sources)[];
 };
 type WindowStats = ReturnType<typeof insights>["last24"];
-// Minimums per 24h from birth. Formula stool counts become averages on day 7.
 export const firstWeek = [
   { day: 1, wet: 1, breast: 1, formula: "1+" },
   { day: 2, wet: 2, breast: 1, formula: "1+" },
@@ -60,8 +59,6 @@ function wakeWindow(months: number) {
   return "3-6 h";
 }
 
-// Use the same rolling window as Home. History before it only establishes
-// that tracking has started. It cannot prove that the log is complete.
 export function ageGuide(
   birthdate: string | null,
   zone: string,
@@ -115,9 +112,6 @@ export function ageGuide(
           : undefined,
       refs: ["Breastfeeding", "Formula"],
     });
-    // Day of life changes at the birth hour, which is unknown. Show the
-    // full chart and compare only against the earliest possible day.
-    // The preceding 24h could have started almost two calendar days ago.
     const early = days < 7;
     const earliest = firstWeek[Math.max(0, days - 2)];
     const lowWet = months < 6 && w.pee < (earliest?.wet ?? 6);
@@ -167,6 +161,7 @@ export function ageGuide(
     }
     if (
       !review &&
+      latest &&
       prior &&
       measuredAge !== undefined &&
       days - measuredAge <= 7 &&

@@ -61,7 +61,7 @@ export function PeriodTrend({
           <Button
             className="text-button"
             aria-expanded={expanded}
-            onClick={() => setExpanded(!expanded)}
+            onClick={() => setExpanded((current) => !current)}
           >
             {expanded ? "Show less" : `Show ${stats.periods.length} days`}
           </Button>
@@ -83,7 +83,7 @@ export function PeriodTrend({
           </tr>
         </thead>
         {periods.map((p, i) => (
-          <tbody key={i}>
+          <tbody key={last24.to - p.to}>
             <tr>
               <th scope="row">
                 {i === 0 ? "Now" : localDate(p.to, zone).format("MMM D")}

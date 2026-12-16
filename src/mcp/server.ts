@@ -278,8 +278,6 @@ export async function serve(request: Request, auth: OAuthResourceAuth, access: A
   ) {
     const zone = resolveZone(args.timezone, fallback ?? namedZone(previous?.timezone));
     const source = (value?: string) => zone ?? value?.match(/[+-]\d\d:\d\d$/)?.[0] ?? "UTC";
-    // A retry of the same creation can reuse its journal mutation. A different
-    // payload with the same key must hit the revision conflict instead.
     const fingerprint = requestId
       ? await crypto.subtle.digest(
           "SHA-256",

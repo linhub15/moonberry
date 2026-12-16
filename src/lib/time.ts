@@ -18,8 +18,6 @@ export function localISO(ms: number, zone: string) {
   return localDate(ms, zone).format("YYYY-MM-DDTHH:mm:ss.SSSZ");
 }
 
-// Explicit offsets identify an instant. Resolve wall times using the bundled IANA
-// rules so the Worker never interprets a parent's local time as server time.
 export function instant(value: string, zone?: string) {
   if (/(Z|[+-]\d\d:\d\d)$/.test(value)) {
     const ms = Date.parse(value);
@@ -33,13 +31,14 @@ export function instant(value: string, zone?: string) {
   const matches = [...new Set(rules.offsets)]
     .map((offset) => wall + offset * 60000)
     .filter((ms) => Number.isFinite(ms) && ms - rules.utcOffset(ms) * 60000 === wall);
-  if (matches.length !== 1)
+  const [match] = matches;
+  if (match === undefined || matches.length !== 1)
     throw new InputError(
       matches.length
         ? "This time occurs twice. Include an explicit UTC offset."
         : "This local time does not exist. Check the date and timezone.",
     );
-  return matches[0];
+  return match;
 }
 
 export function eventInstant(value: string, zone?: string, now = Date.now()) {
@@ -51,4 +50,13 @@ export function eventInstant(value: string, zone?: string, now = Date.now()) {
     );
   }
   return ms;
+}
+
+export function journalClock(zone: string) {
+  const local = (ms: number) => localDate(ms, zone);
+  return {
+    local,
+    time: (ms: number) => local(ms).format("h:mm A"),
+    dateInput: (ms: number) => local(ms).format("YYYY-MM-DDTHH:mm"),
+  };
 }

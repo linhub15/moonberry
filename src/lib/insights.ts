@@ -4,7 +4,6 @@ const hour = 3_600_000;
 const day = 24 * hour;
 
 export function insights(events: CareEvent[], now: number, birth: number) {
-  // Resolve wake evidence once across the whole journal, including deleted feeds.
   const history = events.filter((e) => e.start >= birth && e.start <= now);
   const sleeps = sleepViews(history);
   const logs = history.filter(
@@ -13,7 +12,6 @@ export function insights(events: CareEvent[], now: number, birth: number) {
 
   function period(to: number, span: number) {
     const from = Math.min(to, Math.max(birth, to - span));
-    // A boundary belongs to the newer period. Include entries just saved at "now".
     const limit = to === now ? now + 1 : to;
     const entries = logs.filter((e) => e.start >= from && e.start < limit);
     const totals = summarize(entries, from, limit);
@@ -44,7 +42,6 @@ export function insights(events: CareEvent[], now: number, birth: number) {
       from,
       to,
       partial: to - from < span,
-      // Use the full window even when the birthdate cuts the first period short.
       milkPerHour: measured.length ? volume / (span / hour) : null,
       sleep,
       longest,
@@ -62,7 +59,6 @@ export function insights(events: CareEvent[], now: number, birth: number) {
   return { last12: period(now, 12 * hour), last24, periods };
 }
 
-// Compare with the preceding measured feed even when a timeline filter hides it.
 export function feedChanges(events: CareEvent[]) {
   const changes = new Map<string, number>();
   let last: number | null = null;
