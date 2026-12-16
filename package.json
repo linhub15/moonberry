@@ -11,6 +11,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:mobile": "pnpm build && playwright test",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
     "fmt": "oxfmt",
@@ -51,6 +52,7 @@
   "devDependencies": {
     "@cloudflare/vite-plugin": "2.0.3",
     "@cloudflare/workers-types": "5.20261030.1",
+    "@playwright/test": "1.65.1",
     "@storybook/react-vite": "10.6.5",
     "@tailwindcss/typography": "0.5.20",
     "@tailwindcss/vite": "4.3.3",

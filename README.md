@@ -108,6 +108,10 @@ Reports use full child history for time-between-event calculations before filter
 
 ## Verification
 
+Run `pnpm test` for the source tests under `src/`. To check mobile flows, install Chromium once with `pnpm exec playwright install chromium`, then run `pnpm test:mobile`. It builds the app and starts its own preview on `127.0.0.1:4188`. The tests simulate touch in light and dark themes with synthetic journal data. They intercept API calls and WebSocket messages and block service workers. No parent account is needed.
+
+Home screenshots and failure traces go to `test-results/`. After a build, use `pnpm exec playwright test --project=phone-dark` to rerun one profile. For a local review in Codex, use `$moonberry-qa`. The separate smoke checks below exercise the backend.
+
 - `node scripts/mcp-smoke.mjs` exercises the local OAuth flow, token refresh, MCP tool discovery, reports, permission checks and revocation. With `TEST_WRITE=1` it also creates, updates and soft-deletes temporary local entries and checks retries and conflict handling.
 
 - On a disposable local database, provision both owners, then run `SECOND_EMAIL=anothername@example.com SECOND_PASSWORD_FILE=/path/to/password node scripts/check-households.mjs` to verify cross-household isolation. This writes and soft-deletes sample notes.

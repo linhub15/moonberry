@@ -1,0 +1,383 @@
+import { readFile } from "node:fs/promises";
+
+import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
+
+import type { CareEvent } from "../../src/lib/events";
+
+async function openJournal(page: Page, sleep?: "awake" | "asleep") {
+  const now = Date.now();
+  const child = {
+    id: "baby",
+    name: "Mia",
+    birthdate: new Date(now - 3 * 86400000).toISOString().slice(0, 10),
+    gender: null,
+  };
+  const user = { id: "caregiver", name: "Alex" };
+  function diaper(minutes: number): CareEvent {
+    const start = now - minutes * 60000;
+    return {
+      id: crypto.randomUUID(),
+      mutationId: crypto.randomUUID(),
+      kind: "diaper",
+      diaperType: "wet",
+      start,
+      end: null,
+      author: user.name,
+      userId: user.id,
+      editedBy: user.name,
+      createdAt: start,
+      updatedAt: start,
+      timezone: "UTC",
+      title: "",
+      notes: "Spare clothes",
+      tags: [],
+      foodType: "",
+      side: "",
+      unit: "",
+      amount: null,
+      fedAsleep: false,
+      wasWakeEvidence: false,
+      deleted: false,
+      revision: 1,
+    };
+  }
+  const events = Array.from({ length: 18 }, (_, i) => diaper(10 + i * 35));
+  if (sleep) {
+    const awake = sleep === "awake";
+    events.push(
+      {
+        ...diaper(149),
+        kind: "food",
+        diaperType: "",
+        foodType: "breast",
+        fedAsleep: true,
+        amount: 90,
+        unit: "mL",
+      },
+      { ...diaper(360), kind: "weight", diaperType: "", amount: 3280, unit: "g" },
+    );
+    events.push({
+      ...diaper(awake ? 333 : 303),
+      kind: "sleep",
+      diaperType: "",
+      notes: "",
+      end: awake ? now - 30 * 60000 : null,
+    });
+  }
+  const unexpected: string[] = [];
+  page.on("pageerror", (error) => unexpected.push(error.message));
+  let live: WebSocketRoute | undefined;
+  let timezone: string | null = null;
+  let edited: CareEvent | undefined;
+  await page.routeWebSocket("**/api/live", (ws) => {
+    live = ws;
+  });
+  await page.route("**/api/**", (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (request.method() === "GET") {
+      if (url.pathname === "/api/auth/get-session")
+        return route.fulfill({
+          json: {
+            user,
+            session: {
+              id: "session",
+              userId: user.id,
+              expiresAt: new Date(now + 86400000).toISOString(),
+            },
+          },
+        });
+      if (url.pathname === "/api/family")
+        return route.fulfill({
+          json: {
+            user_id: user.id,
+            label: user.name,
+            role: "owner",
+            children: [child],
+            timezone,
+          },
+        });
+      if (url.pathname === "/api/events" && request.headers()["x-moonberry-child"] === child.id) {
+        const cursor = Number(url.searchParams.get("cursor"));
+        return route.fulfill({
+          json: { events: events.slice(cursor), cursor: events.length, more: false },
+        });
+      }
+    }
+    if (request.method() === "POST" && url.pathname === "/api/family") {
+      const body = request.postDataJSON();
+      if (body.action === "account" && body.userId === user.id) {
+        timezone = body.timezone;
+        return route.fulfill({ json: { label: user.name, timezone } });
+      }
+    }
+    if (
+      request.method() === "POST" &&
+      url.pathname === "/api/events" &&
+      request.headers()["x-moonberry-child"] === child.id
+    ) {
+      const { event, expectedRevision } = request.postDataJSON();
+      edited = { ...event, revision: expectedRevision + 1 };
+      return route.fulfill({ json: { event: edited } });
+    }
+    unexpected.push(request.method() + " " + url.pathname);
+    return route.abort();
+  });
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: /Mia/ })).toBeVisible();
+  await expect.poll(() => !!live).toBe(true);
+  return {
+    latest: events[0],
+    edited: () => edited,
+    remoteDiaper() {
+      events.push({ ...diaper(1), author: "Sam", userId: "partner", editedBy: "Sam" });
+      live!.send("journal");
+    },
+    verify() {
+      expect(unexpected).toEqual([]);
+    },
+  };
+}
+
+test("a caregiver update appears in the open filtered Timeline and the row opens history", async ({
+  page,
+}) => {
+  const journal = await openJournal(page);
+  await page.locator(".snapshot.diaper").tap();
+  const heading = page.getByRole("heading", { name: /Entries/ });
+  await expect(heading).toContainText("18");
+  await expect(heading.locator(".count")).toBeVisible();
+  expect(
+    await heading.evaluate((h) => h.clientHeight < 2 * parseFloat(getComputedStyle(h).lineHeight)),
+  ).toBe(true);
+  journal.remoteDiaper();
+  await expect(heading).toContainText("19");
+  const row = page
+    .getByRole("article")
+    .filter({ has: page.locator(".event-time") })
+    .first();
+  await expect(row).not.toContainText("Sam");
+  // Hit the timestamp, outside the title button.
+  await row.tap({ position: { x: 20, y: 24 } });
+  const sheet = page.getByRole("dialog");
+  await sheet.getByText("Entry history").tap();
+  await expect(sheet.getByText(/Originally logged by Sam/)).toBeVisible();
+  await sheet.getByRole("button", { name: "Close" }).tap();
+  await expect(sheet).toBeHidden();
+  await page.evaluate(() => scrollTo(0, 700));
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
+  await page.getByRole("button", { name: "Timeline", exact: true }).tap();
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+  await expect(page.locator(".timeline-controls")).toContainText("Diaper");
+  await page.goBack();
+  await expect(page.locator(".snapshot.diaper")).toBeVisible();
+  journal.verify();
+});
+
+test("long forms keep Close and Save visible while the body scrolls", async ({ page }) => {
+  const journal = await openJournal(page);
+  await page.getByRole("button", { name: "Add entry", exact: true }).tap();
+  await page.getByRole("dialog").getByRole("button", { name: "Milk & food" }).tap();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByText("Notes, title & tags").tap();
+  const close = sheet.getByRole("button", { name: "Close" });
+  const save = sheet.getByRole("button", { name: "Save entry" });
+  const body = sheet.locator(".sheet-body");
+  await expect(close).toBeInViewport({ ratio: 1 });
+  await expect(save).toBeInViewport({ ratio: 1 });
+  await body.evaluate((el) => (el.scrollTop = 0));
+  const before = await Promise.all([close.boundingBox(), save.boundingBox()]);
+  await body.evaluate((el) => (el.scrollTop = el.scrollHeight));
+  expect(await body.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  expect(await Promise.all([close.boundingBox(), save.boundingBox()])).toEqual(before);
+  expect(await sheet.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await close.tap();
+  await expect(sheet).toBeHidden();
+  journal.verify();
+});
+
+test("changing time zone changes the editor clock without moving a saved entry", async ({
+  page,
+}) => {
+  const journal = await openJournal(page);
+  await page.getByRole("button", { name: "Settings", exact: true }).tap();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("button", { name: /My account/ }).tap();
+  await sheet.locator(".timezone-field .dropdown").tap();
+  await page.getByPlaceholder("Search by city").fill("Edmonton");
+  await page.getByRole("option", { name: "America/Edmonton" }).tap();
+  await sheet.getByRole("button", { name: "Save changes" }).tap();
+  await expect(sheet.getByRole("status")).toContainText("saved");
+  await sheet.getByRole("button", { name: "Close" }).tap();
+  await page.locator(".snapshot.diaper").tap();
+  await page.locator(".event-open").first().tap();
+  const expected = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "America/Edmonton",
+    dateStyle: "short",
+    timeStyle: "short",
+  })
+    .format(journal.latest.start)
+    .replace(" ", "T");
+  await expect(sheet.locator('input[name="start"]')).toHaveValue(expected);
+  await sheet.getByRole("button", { name: "Save entry" }).tap();
+  await expect
+    .poll(journal.edited)
+    .toMatchObject({ id: journal.latest.id, start: journal.latest.start, timezone: "UTC" });
+  journal.verify();
+});
+
+for (const state of ["awake", "asleep"] as const) {
+  test(`sleep total opens history independently of the quick timer while ${state}`, async ({
+    page,
+  }, testInfo) => {
+    const awake = state === "awake";
+    const journal = await openJournal(page, state);
+    const cards = page.locator(".snapshot");
+    await expect(cards).toHaveCount(4);
+    await expect(
+      page.locator(".snapshot.food").getByText("2h 29m ago", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.locator(".snapshot.diaper").getByText("10m ago", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.locator(".snapshot.weight").getByText(/^[A-Z][a-z]{2} \d{1,2}$/),
+    ).toBeVisible();
+    await expect(cards.first()).toContainText("Sleep");
+    await expect(cards.first()).toContainText("5h 3m");
+    await expect(page.locator(".today-tools .lucide-chevron-right")).toHaveCount(0);
+    await expect(page.locator(".sleep-banner")).not.toContainText("24h");
+    const action = page.getByRole("button", { name: awake ? "Fell asleep" : "Woke up" });
+    await expect(action).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    await page.screenshot({ path: testInfo.outputPath("home.png"), animations: "disabled" });
+    await action.tap();
+    const editor = page.getByRole("dialog");
+    await expect(editor.getByText("Fell asleep at")).toBeVisible();
+    await expect(editor.locator("input[name=end]")).toHaveCount(awake ? 0 : 1);
+    await editor.getByRole("button", { name: "Close" }).tap();
+    await cards.first().tap();
+    await expect(page.getByRole("heading", { name: "Sleep trends" })).toBeVisible();
+    await expect(page.locator(".timeline-controls")).toContainText("Sleep");
+    journal.verify();
+  });
+}
+
+test("sync stays quiet until a failure and Retry catches up", async ({ page }) => {
+  const journal = await openJournal(page);
+  const warning = page.locator(".sync-warning");
+  const diapers = page.locator(".snapshot.diaper");
+  await expect(diapers).toContainText("18 pee");
+  await expect(
+    page.locator(".app-header").getByRole("button", { name: /sync|pending|saved/i }),
+  ).toHaveCount(0);
+  await expect(warning).toHaveCount(0);
+  await page.route(
+    "**/api/events?**",
+    (route) => route.fulfill({ status: 503, json: { error: "Unavailable" } }),
+    { times: 1 },
+  );
+  journal.remoteDiaper();
+  await expect(warning).toContainText("Couldn’t sync");
+  await expect(diapers).toContainText("18 pee");
+  await warning.getByRole("button", { name: "Retry" }).tap();
+  await expect(diapers).toContainText("19 pee");
+  await expect(warning).toHaveCount(0);
+  await page.context().setOffline(true);
+  await expect(warning).toContainText("Offline");
+  await page.context().setOffline(false);
+  await expect(warning).toHaveCount(0);
+  journal.verify();
+});
+
+test("Timeline filters preview, apply, cancel and reset in a responsive dialog", async ({
+  page,
+}, testInfo) => {
+  const journal = await openJournal(page);
+  await page.getByRole("button", { name: "Timeline", exact: true }).tap();
+  journal.remoteDiaper();
+  const heading = page.getByRole("heading", { name: /Entries/ });
+  await expect(heading).toContainText("19");
+  const trigger = page.getByRole("button", { name: "Search, filters and export" });
+  const dialog = page.getByRole("dialog", { name: "Filters" });
+  await trigger.tap();
+  const search = dialog.getByLabel("Search entries");
+  await expect(search).toBeVisible();
+  await expect
+    .poll(() => dialog.evaluate((el) => Math.abs(el.getBoundingClientRect().bottom - innerHeight)))
+    .toBeLessThan(1);
+  await expect(dialog.getByRole("button", { name: "Show 19 entries" })).toBeInViewport({
+    ratio: 1,
+  });
+  await page.screenshot({ path: testInfo.outputPath("filters.png"), animations: "disabled" });
+  await search.fill("no such note");
+  await expect(dialog.getByRole("button", { name: "Show 0 entries" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Reset" }).tap();
+  await dialog.getByLabel("Logged by").tap();
+  await page.getByRole("option", { name: "Sam" }).tap();
+  const downloaded = page.waitForEvent("download");
+  await dialog.getByRole("button", { name: /Export CSV/ }).tap();
+  const csv = await readFile(await (await downloaded).path(), "utf8");
+  expect(csv).toContain("caregiver=Sam");
+  expect(csv.trim().split("\n")).toHaveLength(3);
+  await dialog.getByRole("button", { name: "Show 1 entry" }).tap();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator(".event-row")).toHaveCount(1);
+  await trigger.tap();
+  await expect(dialog.getByLabel("Logged by")).toContainText("Sam");
+  await dialog.getByRole("button", { name: "Reset" }).tap();
+  await dialog.getByRole("button", { name: "Close" }).tap();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator(".event-row")).toHaveCount(1);
+  await page.setViewportSize({ width: 1120, height: 800 });
+  await trigger.click();
+  await expect(dialog).toBeVisible();
+  await expect
+    .poll(() =>
+      dialog.evaluate((el) =>
+        Math.abs(el.getBoundingClientRect().top + el.getBoundingClientRect().bottom - innerHeight),
+      ),
+    )
+    .toBeLessThan(1);
+  await dialog.getByRole("button", { name: "Reset" }).click();
+  await dialog.getByRole("button", { name: "Show 19 entries" }).click();
+  await expect(page.locator(".event-row")).toHaveCount(19);
+  journal.verify();
+});
+
+test("Timeline uses the same category icons and order as Add entry", async ({ page }, testInfo) => {
+  const journal = await openJournal(page);
+  await page.getByRole("button", { name: "Add entry", exact: true }).tap();
+  const choices = await page.locator(".add-list button").evaluateAll((buttons) =>
+    buttons.map((button) => ({
+      label: button.textContent?.trim(),
+      icon: button.querySelector(".quick-icon svg")?.getAttribute("class"),
+      color: getComputedStyle(button.querySelector(".quick-icon")!).color,
+    })),
+  );
+  expect(choices).toHaveLength(6);
+  await page.getByRole("button", { name: "Close" }).tap();
+  await page.getByRole("button", { name: "Timeline", exact: true }).tap();
+  const category = page.getByLabel("Category", { exact: true });
+  await expect(category.locator(".category-icon svg")).toBeVisible();
+  await category.tap();
+  const options = page.getByRole("option");
+  await expect(options).toHaveCount(7);
+  await expect(options.first()).toHaveText("All entries");
+  await page.screenshot({ path: testInfo.outputPath("categories.png"), animations: "disabled" });
+  for (const [i, choice] of choices.entries()) {
+    const option = options.nth(i + 1);
+    await expect(option).toHaveText(choice.label!);
+    await expect(option.locator(".category-icon svg")).toHaveAttribute("class", choice.icon!);
+    await expect(option.locator(".category-icon")).toHaveCSS("color", choice.color);
+  }
+  await page.getByRole("option", { name: "Diaper", exact: true }).tap();
+  await expect(category).toHaveText("Diaper");
+  await expect(category.locator(".category-icon svg")).toHaveAttribute(
+    "class",
+    choices.find((c) => c.label === "Diaper")!.icon!,
+  );
+  journal.verify();
+});

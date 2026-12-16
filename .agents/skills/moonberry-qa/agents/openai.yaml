@@ -1,0 +1,4 @@
+interface:
+  display_name: "Moonberry QA"
+  short_description: "Verify journal behavior and mobile layouts locally"
+  default_prompt: "Use $moonberry-qa to verify these Moonberry changes and report regressions."
