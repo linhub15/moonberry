@@ -4,8 +4,7 @@ import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
 
 import type { CareEvent } from "../../src/lib/events";
 
-async function openJournal(page: Page, sleep?: "awake" | "asleep") {
-  const now = Date.now();
+async function openJournal(page: Page, sleep?: "awake" | "asleep", now = Date.now()) {
   const child = {
     id: "baby",
     name: "Mia",
@@ -43,7 +42,10 @@ async function openJournal(page: Page, sleep?: "awake" | "asleep") {
   }
   const events = Array.from({ length: 18 }, (_, i) => diaper(10 + i * 35));
   const [latest] = events;
-  if (!latest) throw new Error("Expected a sample entry");
+  const oldest = events.at(-1);
+  if (!latest || !oldest) throw new Error("Expected sample entries");
+  oldest.notes = "";
+  oldest.title = "Changed after a long walk around the neighbourhood";
   if (sleep) {
     const awake = sleep === "awake";
     events.push(
@@ -146,20 +148,14 @@ test("a caregiver update appears in the open filtered Timeline and the row opens
 }) => {
   const journal = await openJournal(page);
   await page.locator(".snapshot.diaper").tap();
-  const heading = page.getByRole("heading", { name: /Entries/ });
-  await expect(heading).toContainText("18");
-  await expect(heading.locator(".count")).toBeVisible();
-  expect(
-    await heading.evaluate((h) => h.clientHeight < 2 * parseFloat(getComputedStyle(h).lineHeight)),
-  ).toBe(true);
+  await expect(page.locator(".event-row")).toHaveCount(18);
   journal.remoteDiaper();
-  await expect(heading).toContainText("19");
+  await expect(page.locator(".event-row")).toHaveCount(19);
   const row = page
     .getByRole("article")
     .filter({ has: page.locator(".event-time") })
     .first();
   await expect(row).not.toContainText("Sam");
-  // Hit the timestamp, outside the title button.
   await row.tap({ position: { x: 20, y: 24 } });
   const sheet = page.getByRole("dialog");
   await sheet.getByText("Entry history").tap();
@@ -300,8 +296,7 @@ test("Timeline filters preview, apply, cancel and reset in a responsive dialog",
   const journal = await openJournal(page);
   await page.getByRole("button", { name: "Timeline", exact: true }).tap();
   journal.remoteDiaper();
-  const heading = page.getByRole("heading", { name: /Entries/ });
-  await expect(heading).toContainText("19");
+  await expect(page.locator(".event-row")).toHaveCount(19);
   const trigger = page.getByRole("button", { name: "Search, filters and export" });
   const dialog = page.getByRole("dialog", { name: "Filters" });
   await trigger.tap();
@@ -390,11 +385,10 @@ test("journal reacts to network changes without losing the selected timeline", a
 }) => {
   const journal = await openJournal(page);
   await page.locator(".snapshot.diaper").tap();
-  const heading = page.getByRole("heading", { name: /Entries/ });
-  await expect(heading).toContainText("18");
+  await expect(page.locator(".event-row")).toHaveCount(18);
   await context.setOffline(true);
   await expect(page.getByText(/Offline\. Reconnect/)).toBeVisible();
-  await expect(heading).toContainText("18");
+  await expect(page.locator(".event-row")).toHaveCount(18);
   await context.setOffline(false);
   await expect(page.getByText(/Offline\. Reconnect/)).toBeHidden();
   await expect(page.locator(".timeline-controls")).toContainText("Diaper");
@@ -410,10 +404,29 @@ test("timeline entry press covers the padded row and opens the editor", async ({
   await expect(row).toBeVisible();
   await page.locator(".timeline").evaluate((list) => list.scrollIntoView());
   await page.screenshot({ path: testInfo.outputPath("timeline.png"), animations: "disabled" });
+  const simple = page.locator(".event-row").last();
+  await expect(simple.locator(".event-content")).toBeHidden();
+  expect(await simple.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await expect(simple.locator(".event-time")).toBeVisible();
+  await expect(row.locator("strong")).toHaveText("Edit Diaper · Pee");
+  await expect(row.locator(".event-content p")).toHaveText([
+    "Spare clothes",
+    "35m since last diaper",
+  ]);
+  const icon = await row.locator(".category-icon").boundingBox();
+  const time = await row.locator(".event-time").boundingBox();
+  const title = await row.locator("strong").boundingBox();
+  const detail = await row.locator(".event-content p").first().boundingBox();
+  if (!icon || !time || !title || !detail) throw new Error("Missing timeline content");
+  expect(Math.abs(icon.y + icon.height / 2 - (title.y + title.height / 2))).toBeLessThan(1);
+  expect(Math.abs(icon.y + icon.height / 2 - (time.y + time.height / 2))).toBeLessThan(1);
+  expect(title.x + title.width).toBeLessThan(time.x);
+  expect(detail.x).toBe(title.x);
+  expect(detail.y).toBeGreaterThan(icon.y + icon.height);
   const bounds = await row.boundingBox();
   if (!bounds) throw new Error("Missing entry");
   const highlight = await page
-    .locator(".entries-heading .count")
+    .locator(".avatar")
     .evaluate((badge) => getComputedStyle(badge).backgroundColor);
   const background = () =>
     row.evaluate((entry) => getComputedStyle(entry, "::after").backgroundColor);
@@ -427,5 +440,27 @@ test("timeline entry press covers the padded row and opens the editor", async ({
   });
   await page.mouse.up();
   await expect(page.getByRole("dialog")).toBeVisible();
+  journal.verify();
+});
+
+test("Timeline groups entries across midnight and pins the current day", async ({ page }) => {
+  const now = Date.parse("2026-12-16T05:00:00Z");
+  await page.clock.setFixedTime(now);
+  const journal = await openJournal(page, undefined, now);
+  await page.getByRole("button", { name: "Timeline", exact: true }).tap();
+  const days = page.locator(".day-heading");
+  await expect(days).toHaveText(["Today · Dec 16", "Yesterday · Dec 15"]);
+  await expect(page.locator(".event-time").filter({ hasText: "Dec" })).toHaveCount(0);
+  await page
+    .locator(".event-row")
+    .nth(3)
+    .evaluate((row) => row.scrollIntoView());
+  await expect.poll(() => days.first().evaluate((day) => day.getBoundingClientRect().top)).toBe(0);
+  await page
+    .locator(".event-row")
+    .nth(11)
+    .evaluate((row) => row.scrollIntoView());
+  await expect(days.first()).not.toBeInViewport();
+  await expect.poll(() => days.last().evaluate((day) => day.getBoundingClientRect().top)).toBe(0);
   journal.verify();
 });

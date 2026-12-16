@@ -1,16 +1,16 @@
 import { Button } from "@base-ui/react/button";
-import { ChevronRight } from "lucide-react";
 import { memo, useMemo } from "react";
 
 import { entryContent } from "#/lib/entry-content";
 import { detail, duration, previousIntervals, type CareEvent, type SleepView } from "#/lib/events";
 import { feedChanges } from "#/lib/insights";
 import type { Pending } from "#/lib/local-store";
-import { journalClock } from "#/lib/time";
+import { journalClock, localDay } from "#/lib/time";
 
 import { EntryIcon } from "./entry-icon";
 
 export const TimelineEntries = memo(function TimelineEntries({
+  today,
   entries,
   history,
   limit,
@@ -21,6 +21,7 @@ export const TimelineEntries = memo(function TimelineEntries({
   onTag,
   onDiscard,
 }: {
+  today: string;
   entries: CareEvent[];
   history: CareEvent[];
   limit: number;
@@ -38,7 +39,16 @@ export const TimelineEntries = memo(function TimelineEntries({
     () => new Map(pendingEntries.map((item) => [item.event.id, item])),
     [pendingEntries],
   );
-  return entries.slice(0, limit).map((e) => {
+  const yesterday = localDay(today, zone).subtract(1, "day").format("YYYY-MM-DD");
+  const days = new Map<string, CareEvent[]>();
+  for (const entry of entries.slice(0, limit)) {
+    const day = local(entry.start).format("YYYY-MM-DD");
+    const group = days.get(day);
+    if (group) group.push(entry);
+    else days.set(day, [entry]);
+  }
+
+  function renderEntry(e: CareEvent) {
     const s = sleepMap.get(e.id);
     const interval = intervals.get(e.id);
     const delta = changes.get(e.id);
@@ -46,11 +56,14 @@ export const TimelineEntries = memo(function TimelineEntries({
     const start = local(e.start);
     const startTime = start.format("h:mm A");
     const date = start.format("MMM D");
-    const description = detail(e);
-    const summary = [
+    const type = e.foodType === "bottle" && e.kind === "food" ? "Bottle" : detail(e);
+    const title = e.title || (e.kind === "food" && type) || entryContent[e.kind].label;
+    const heading = [
+      title,
+      type !== title && type,
       e.kind === "sleep"
         ? s?.end != null
-          ? `${duration(s.end - e.start)} · Woke ${time(s.end)}${s.estimated ? " · estimated" : ""}`
+          ? duration(s.end - e.start)
           : s?.incomplete
             ? "Wake-up unknown"
             : "Sleeping"
@@ -61,36 +74,40 @@ export const TimelineEntries = memo(function TimelineEntries({
       (e.kind === "weight" || (e.kind === "food" && !["nursing", "solids"].includes(e.foodType)))
         ? `${e.amount} ${e.unit}`
         : null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    const summary = [
+      s?.end != null && `Woke ${time(s.end)}${s.estimated ? " · estimated" : ""}`,
       pending && "Pending",
     ]
       .filter(Boolean)
       .join(" · ");
     return (
-      <article className="event-row relative flex items-start" key={e.id}>
-        <div className="event-time shrink-0 tabular-nums">
-          {startTime}
-          <small className="block">{date}</small>
-        </div>
-        <span className={`event-icon ${e.kind}`}>
-          <EntryIcon kind={e.kind} />
+      <article className="event-row relative grid items-center" key={e.id}>
+        <span className={`category-icon justify-self-center ${e.kind}`}>
+          <EntryIcon kind={e.kind} size={17} />
         </span>
-        <div className="event-content min-w-0 flex-1">
-          <Button
-            className="event-open grid min-h-section w-full text-left text-body"
-            onClick={() => onEdit(e)}
-          >
-            <strong>
-              <span className="sr-only">Edit </span>
-              {e.title || entryContent[e.kind].label}
-              {description && ` · ${description}`}
-            </strong>
-            {summary && <span>{summary}</span>}
-            <span className="sr-only">
-              {" "}
-              at {startTime}, {date}
-            </span>
-          </Button>
-          {e.notes && <p>{e.notes}</p>}
+        <Button
+          className="event-open text-left text-body"
+          onClick={() => onEdit(e)}
+          aria-describedby={summary ? `summary-${e.id}` : undefined}
+        >
+          <strong className="block">
+            <span className="sr-only">Edit </span>
+            {heading}
+          </strong>
+          <span className="sr-only">
+            {" "}
+            at {startTime}, {date}
+          </span>
+        </Button>
+        <time className="event-time whitespace-nowrap tabular-nums" dateTime={start.toISOString()}>
+          {startTime}
+        </time>
+        <div className="event-content col-start-2 -col-end-1 min-w-0">
+          {e.notes && <p className="text-detail text-ink">{e.notes}</p>}
+          {summary && <p id={`summary-${e.id}`}>{summary}</p>}
           {s?.estimated && (
             <p className="estimate">Wake-up estimated from feeding. Tap to adjust.</p>
           )}
@@ -100,13 +117,15 @@ export const TimelineEntries = memo(function TimelineEntries({
               {delta !== undefined && ` · ${delta > 0 ? "+" : ""}${delta} mL vs last measured feed`}
             </p>
           )}
-          <div className="tags flex flex-wrap gap-compact">
-            {e.tags.map((t) => (
-              <Button key={t} onClick={() => onTag(t)}>
-                #{t}
-              </Button>
-            ))}
-          </div>
+          {e.tags.length > 0 && (
+            <div className="tags flex flex-wrap gap-compact">
+              {e.tags.map((t) => (
+                <Button key={t} onClick={() => onTag(t)}>
+                  #{t}
+                </Button>
+              ))}
+            </div>
+          )}
           {pending?.conflict && (
             <div className="error">
               {pending.conflict}
@@ -126,8 +145,27 @@ export const TimelineEntries = memo(function TimelineEntries({
             </div>
           )}
         </div>
-        <ChevronRight className="mt-0.75 text-muted" aria-hidden="true" size={18} />
       </article>
+    );
+  }
+
+  return Array.from(days, ([day, rows]) => {
+    const date = localDay(day, zone);
+    const label =
+      day === today
+        ? "[Today] · MMM D"
+        : day === yesterday
+          ? "[Yesterday] · MMM D"
+          : day.slice(0, 4) === today.slice(0, 4)
+            ? "dddd · MMM D"
+            : "MMM D, YYYY";
+    return (
+      <section key={day}>
+        <h2 className="day-heading">
+          <time dateTime={day}>{date.format(label)}</time>
+        </h2>
+        {rows.map(renderEntry)}
+      </section>
     );
   });
 });

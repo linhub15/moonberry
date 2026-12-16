@@ -436,9 +436,7 @@ function ChildJournal({
         </div>
       </header>
       <main>
-        <h1 className={timeline ? "timeline-heading" : "sr-only"}>
-          {timeline ? "Timeline" : child.name + "’s journal"}
-        </h1>
+        <h1 className="sr-only">{timeline ? "Timeline" : child.name + "’s journal"}</h1>
         <div className="sr-only" role="status">
           {confirmation}
         </div>
@@ -657,12 +655,9 @@ function ChildJournal({
             )}
             {!extraFilters && ["weight", "food", "diaper", "sleep"].includes(kind) && guide}
             <section className="timeline min-w-0 self-start">
-              <h2 className="entries-heading">
-                Entries <span className="count">{filtered.length}</span>
-              </h2>
               {filtered.length === 0 ? (
                 <div className="empty">
-                  <h3>No entries here yet</h3>
+                  <h2>No entries here yet</h2>
                   <p>
                     {extraFilters
                       ? "Try a different search or clear a filter."
@@ -671,6 +666,7 @@ function ChildJournal({
                 </div>
               ) : (
                 <TimelineEntries
+                  today={local(now).format("YYYY-MM-DD")}
                   entries={filtered}
                   limit={limit}
                   history={events}

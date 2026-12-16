@@ -33,8 +33,7 @@
       [role="menuitemradio"],
       .app-header,
       .bottom-nav,
-      .timeline-heading,
-      .entries-heading,
+      .day-heading,
       .sleep-copy,
       .event-row,
       .settings-label,
@@ -120,7 +119,6 @@
   .small,
   small,
   .breakdown,
-  .event-open span,
   .event-content p,
   .sheet-intro,
   .event-time {
@@ -142,7 +140,7 @@
   .install-button,
   .text-button,
   .identity,
-  .entries-heading,
+  .day-heading,
   .summary-title,
   .sheet h2,
   .sleep-action,
@@ -173,7 +171,6 @@
   }
   .brand-mark,
   .avatar,
-  .event-icon,
   .quick-icon,
   .close {
     display: inline-grid;
@@ -229,10 +226,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  .timeline-heading {
-    font-size: var(--text-heading);
-    margin-bottom: var(--spacing-stack);
   }
   .sleep-banner {
     background:
@@ -341,8 +334,7 @@
     background: var(--color-accent-soft);
   }
   .category-icon,
-  .quick-icon,
-  .event-icon {
+  .quick-icon {
     width: 40px;
     height: 40px;
     border-radius: var(--radius-control);
@@ -391,11 +383,19 @@
   .timeline {
     margin-top: 22px;
   }
-  .entries-heading {
-    white-space: nowrap;
-    margin: 0 0 6px;
+  .day-heading {
+    position: sticky;
+    top: env(safe-area-inset-top);
+    z-index: 2;
+    background: var(--color-surface);
+    padding-block: var(--spacing-inline);
+    font-size: var(--text-subheading);
   }
-  .count,
+  .day-heading::after {
+    content: "";
+    flex: 1;
+    border-top: 1px solid var(--color-line);
+  }
   .tags button,
   .estimate {
     border-radius: var(--radius-chip);
@@ -407,9 +407,11 @@
   .event-row {
     --row-inset: var(--spacing-stack);
     isolation: isolate;
-    gap: var(--spacing-stack);
+    scroll-margin-top: calc(3rem + env(safe-area-inset-top));
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: var(--spacing-tight) var(--spacing-inline);
     margin-inline: calc(-1 * var(--row-inset));
-    padding: calc(var(--spacing-gutter) + var(--spacing-compact)) var(--row-inset);
+    padding: var(--spacing-gutter) var(--row-inset);
   }
   .event-row + .event-row::before {
     content: "";
@@ -417,22 +419,12 @@
     inset: 0 var(--row-inset) auto;
     border-top: 1px solid var(--color-line);
   }
-  .event-row:last-child {
+  .timeline > section:last-child > .event-row:last-child {
     margin-bottom: calc(-1 * var(--row-inset));
   }
   .event-time {
-    width: 72px;
-    padding-top: 2px;
     font-weight: var(--font-weight-control);
     color: var(--color-ink);
-  }
-  .event-time small {
-    margin-top: var(--spacing-tight);
-    font-size: var(--text-caption);
-    font-weight: var(--font-weight-body);
-  }
-  .event-open {
-    gap: var(--spacing-compact);
   }
   .event-open::after {
     content: "";
@@ -463,9 +455,17 @@
     position: relative;
     z-index: 1;
   }
-  .event-content p,
-  .tags:not(:empty) {
+  .event-content:empty {
+    display: none;
+  }
+  .event-content > * + * {
     margin-top: var(--spacing-compact);
+  }
+  .event-content p {
+    line-height: var(--leading-body);
+  }
+  .event-content > p + p {
+    margin-top: 2px;
   }
   .empty {
     text-align: center;
@@ -477,7 +477,8 @@
     font-size: 42px;
     color: var(--color-accent);
   }
-  .empty h3 {
+  .empty h2 {
+    font-size: var(--text-subheading);
     color: var(--color-ink);
     margin: 12px auto 7px;
   }
@@ -999,22 +1000,7 @@
     .event-row {
       --row-inset: var(--spacing-inline);
     }
-    .event-icon {
-      width: 31px;
-      height: 31px;
-      border-radius: var(--radius-chip);
-    }
-    .event-icon svg {
-      width: 19px;
-    }
-    .event-time {
-      width: 54px;
-      font-size: var(--text-caption);
-    }
 
-    .entries-heading {
-      font-size: var(--text-subheading);
-    }
     .login-wrap {
       margin: max(3vh, env(safe-area-inset-top)) auto max(3vh, env(safe-area-inset-bottom));
       padding: var(--spacing-gutter);
@@ -1075,9 +1061,6 @@
     .snapshot > span:nth-child(2) > span,
     .metric small {
       font-size: var(--text-micro);
-    }
-    .event-icon {
-      display: none;
     }
     .filter-grid {
       grid-template-columns: minmax(0, 1fr);
