@@ -239,14 +239,8 @@ function ChildJournal({
     prompt,
     setPrompt,
   } = useInstall();
-  const [query, setQuery] = useState("");
   const [kind, setKind] = useState("");
-  const [by, setBy] = useState("");
-  const [tag, setTag] = useState("");
-  const [anyTag, setAnyTag] = useState(false);
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [sleepFilter, setSleepFilter] = useState("");
+  const [filters, setFilters] = useState(emptyFilters);
   const [notice, setNotice] = useState("");
   const [confirmation, setConfirmation] = useState("");
   useEffect(() => {
@@ -305,15 +299,17 @@ function ChildJournal({
       topics={timeline ? topics.filter((t) => t.kind === kind) : topics}
     />
   );
-  const extraFilters = !!(query || by || tag || from || to || sleepFilter);
+  const extraFilters = !!(
+    filters.query ||
+    filters.by ||
+    filters.tag ||
+    filters.from ||
+    filters.to ||
+    filters.sleepFilter
+  );
   function resetFilters() {
-    setQuery("");
-    setBy("");
-    setTag("");
-    setFrom("");
-    setTo("");
-    setSleepFilter("");
-    setAnyTag(false);
+    setFilters(emptyFilters);
+    setLimit(30);
   }
   function openHome() {
     // Only consume the history entry we created. At Home the OS owns Back.
@@ -323,35 +319,35 @@ function ChildJournal({
   function openTimeline(category: string = "") {
     resetFilters();
     setShowFilters(false);
-    setLimit(30);
     setKind(category);
     if (!timeline) void router.navigate({ to: "/", state: { moonberryTimeline: true } });
     window.scrollTo(0, 0);
   }
-  const selectedTags = tag
-    .split(",")
-    .map((t) => t.trim().toLowerCase())
-    .filter(Boolean);
-  const filters = {
-    query,
-    kind,
-    author: by,
-    tags: selectedTags,
-    anyTag,
-    from: from ? localDay(from, zone).valueOf() : -Infinity,
-    to: to ? localDay(to, zone).endOf("day").valueOf() : Infinity,
-  };
-  const filtered = !timeline
-    ? []
-    : live
-        .filter((e) => matches(e, filters))
-        .filter(
-          (e) =>
-            !sleepFilter ||
-            (sleepFilter === "estimated"
-              ? sleepMap.get(e.id)?.estimated
-              : sleepMap.get(e.id)?.incomplete),
-        );
+  function matchingEntries({ query, by, tag, anyTag, from, to, sleepFilter }: TimelineFilters) {
+    const selectedTags = tag
+      .split(",")
+      .map((t) => t.trim().toLowerCase())
+      .filter(Boolean);
+    const criteria = {
+      query,
+      kind,
+      author: by,
+      tags: selectedTags,
+      anyTag,
+      from: from ? localDay(from, zone).valueOf() : -Infinity,
+      to: to ? localDay(to, zone).endOf("day").valueOf() : Infinity,
+    };
+    return live
+      .filter((e) => matches(e, criteria))
+      .filter(
+        (e) =>
+          !sleepFilter ||
+          (sleepFilter === "estimated"
+            ? sleepMap.get(e.id)?.estimated
+            : sleepMap.get(e.id)?.incomplete),
+      );
+  }
+  const filtered = timeline ? matchingEntries(filters) : [];
   const authors = useMemo(
     () => (showFilters ? [...new Set(live.map((e) => e.author))].sort() : []),
     [showFilters, live],
@@ -398,10 +394,13 @@ function ChildJournal({
         `Sleep ended at ${time(event.start)}, estimated from this feeding. Tap the sleep entry to adjust it, or edit the feed and choose Fed while asleep.`,
       );
   }
-  function download() {
+  function download(
+    { query, by, tag, from, to, sleepFilter }: TimelineFilters,
+    entries: CareEvent[],
+  ) {
     const content =
       `# Moonberry filters: search=${query}; category=${kind}; caregiver=${by}; tags=${tag}; from=${from}; to=${to}; sleep=${sleepFilter}\r\n` +
-      csv(filtered, events);
+      csv(entries, events);
     const url = URL.createObjectURL(new Blob([content], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a");
     a.href = url;
@@ -657,7 +656,7 @@ function ChildJournal({
                 change={(v) => {
                   setLimit(30);
                   setKind(v);
-                  setSleepFilter("");
+                  setFilters({ ...filters, sleepFilter: "" });
                 }}
                 items={[
                   { value: "", label: "All entries" },
@@ -667,7 +666,8 @@ function ChildJournal({
               <Button
                 className="text-button"
                 aria-expanded={showFilters}
-                onClick={() => setShowFilters(!showFilters)}
+                aria-haspopup="dialog"
+                onClick={() => setShowFilters(true)}
                 aria-label="Search, filters and export"
               >
                 <SlidersHorizontal size={17} />
@@ -680,84 +680,20 @@ function ChildJournal({
               )}
             </div>
             {showFilters && (
-              <section className="filter-panel" aria-label="Search, filters and export">
-                <label className="search-label">
-                  <span>
-                    <Search size={19} />
-                  </span>
-                  <Input
-                    aria-label="Search entries"
-                    placeholder="Search notes, foods, activities…"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                  />
-                </label>
-                <div className="filter-grid">
-                  <label>
-                    Logged by
-                    <Dropdown
-                      label="Logged by"
-                      value={by}
-                      change={setBy}
-                      items={[{ value: "", label: "Everyone" }, ...options(authors)]}
-                    />
-                  </label>
-                  <label>
-                    From
-                    <Input
-                      type="date"
-                      min={child.birthdate ?? undefined}
-                      value={from}
-                      onChange={(e) => setFrom(e.target.value)}
-                    />
-                  </label>
-                  <label>
-                    Through
-                    <Input
-                      type="date"
-                      min={child.birthdate ?? undefined}
-                      value={to}
-                      onChange={(e) => setTo(e.target.value)}
-                    />
-                  </label>
-                  <label>
-                    Tags
-                    <Input
-                      placeholder="fussy, spit-up"
-                      value={tag}
-                      onChange={(e) => setTag(e.target.value)}
-                      list="tag-list"
-                    />
-                  </label>
-                  <label>
-                    Sleep details
-                    <Dropdown
-                      label="Sleep details"
-                      value={sleepFilter}
-                      change={setSleepFilter}
-                      items={[
-                        { value: "", label: "All entries" },
-                        { value: "estimated", label: "Estimated wake-ups" },
-                        { value: "incomplete", label: "Unknown wake-ups" },
-                      ]}
-                    />
-                  </label>
-                </div>
-                <label className="checkbox">
-                  <Input
-                    type="checkbox"
-                    checked={anyTag}
-                    onChange={(e) => setAnyTag(e.target.checked)}
-                  />
-                  Match any selected tag
-                </label>
-                <div className="filter-footer">
-                  <span>{filtered.length} matching entries</span>
-                  <Button className="text-button" onClick={download}>
-                    Export CSV ↓
-                  </Button>
-                </div>
-              </section>
+              <FilterSheet
+                initial={filters}
+                authors={authors}
+                birthdate={child.birthdate}
+                includeSleep={!kind || kind === "sleep"}
+                matchingEntries={matchingEntries}
+                download={download}
+                close={() => setShowFilters(false)}
+                apply={(next) => {
+                  setFilters(next);
+                  setLimit(30);
+                  setShowFilters(false);
+                }}
+              />
             )}
             {kind === "weight" && filtered.length > 0 && (
               <WeightTrend zone={zone} entries={filtered.slice().reverse()} />
@@ -841,7 +777,8 @@ function ChildJournal({
                             <Button
                               key={t}
                               onClick={() => {
-                                setTag(t);
+                                setFilters({ ...filters, tag: t });
+                                setLimit(30);
                                 window.scrollTo(0, 0);
                               }}
                             >
@@ -996,6 +933,145 @@ function ChildJournal({
     </div>
   );
 }
+const emptyFilters = {
+  query: "",
+  by: "",
+  tag: "",
+  anyTag: false,
+  from: "",
+  to: "",
+  sleepFilter: "",
+};
+type TimelineFilters = typeof emptyFilters;
+
+function FilterSheet({
+  initial,
+  authors,
+  birthdate,
+  includeSleep,
+  matchingEntries,
+  download,
+  close,
+  apply,
+}: {
+  initial: TimelineFilters;
+  authors: string[];
+  birthdate: string | null;
+  includeSleep: boolean;
+  matchingEntries: (filters: TimelineFilters) => CareEvent[];
+  download: (filters: TimelineFilters, entries: CareEvent[]) => void;
+  close: () => void;
+  apply: (filters: TimelineFilters) => void;
+}) {
+  const [draft, setDraft] = useState(initial);
+  const update = (change: Partial<TimelineFilters>) => setDraft((prev) => ({ ...prev, ...change }));
+  const entries = matchingEntries(draft);
+  const count = entries.length;
+  return (
+    <Sheet
+      title="Filters"
+      close={close}
+      dismissible
+      footer={
+        <div className="filter-footer">
+          <Button className="text-button" onClick={() => setDraft(emptyFilters)}>
+            Reset
+          </Button>
+          <Button className="primary" type="submit" form="timeline-filters">
+            Show {count} {count === 1 ? "entry" : "entries"}
+          </Button>
+        </div>
+      }
+    >
+      <form
+        id="timeline-filters"
+        onSubmit={(event) => {
+          event.preventDefault();
+          apply(draft);
+        }}
+      >
+        <label className="search-label">
+          <span>
+            <Search size={19} />
+          </span>
+          <Input
+            type="search"
+            aria-label="Search entries"
+            placeholder="Search entries…"
+            value={draft.query}
+            onChange={(e) => update({ query: e.target.value })}
+          />
+        </label>
+        <label>
+          Logged by
+          <Dropdown
+            label="Logged by"
+            value={draft.by}
+            change={(by) => update({ by })}
+            items={[{ value: "", label: "Everyone" }, ...options(authors)]}
+          />
+        </label>
+        <div className="filter-grid">
+          <label>
+            From
+            <Input
+              type="date"
+              min={birthdate ?? undefined}
+              max={draft.to || undefined}
+              value={draft.from}
+              onChange={(e) => update({ from: e.target.value })}
+            />
+          </label>
+          <label>
+            Through
+            <Input
+              type="date"
+              min={draft.from || birthdate || undefined}
+              value={draft.to}
+              onChange={(e) => update({ to: e.target.value })}
+            />
+          </label>
+        </div>
+        <label>
+          Tags
+          <Input
+            placeholder="fussy, spit-up"
+            value={draft.tag}
+            onChange={(e) => update({ tag: e.target.value })}
+            list="tag-list"
+          />
+        </label>
+        <label className="checkbox">
+          <Input
+            type="checkbox"
+            checked={draft.anyTag}
+            onChange={(e) => update({ anyTag: e.target.checked })}
+          />{" "}
+          Match any selected tag
+        </label>
+        {includeSleep && (
+          <label>
+            Sleep details
+            <Dropdown
+              label="Sleep details"
+              value={draft.sleepFilter}
+              change={(sleepFilter) => update({ sleepFilter })}
+              items={[
+                { value: "", label: "All entries" },
+                { value: "estimated", label: "Estimated wake-ups" },
+                { value: "incomplete", label: "Unknown wake-ups" },
+              ]}
+            />
+          </label>
+        )}
+        <Button type="button" className="text-button" onClick={() => download(draft, entries)}>
+          Export CSV ↓
+        </Button>
+      </form>
+    </Sheet>
+  );
+}
+
 function WeightTrend({ entries, zone }: { entries: CareEvent[]; zone: string }) {
   const first = entries[0],
     last = entries[entries.length - 1];
