@@ -14,7 +14,7 @@ function run(command, ...args) {
 
 // Validate and publish the same Vite output. Never auto-create databases or KV.
 const deploy = ["deploy", "--prebuilt", "--no-provision"];
-run("pnpm", "check");
+run("pnpm", "run", "verify");
 run("cf", ...deploy, "--dry-run");
 
 const { name, env } = config.worker;

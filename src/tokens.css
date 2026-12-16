@@ -1,4 +1,4 @@
-@theme static {
+@theme {
   --color-canvas: light-dark(#f7f7fc, #171622);
   --color-surface: light-dark(white, #242233);
   --color-line: light-dark(#e8e6f0, #373448);
@@ -6,6 +6,8 @@
   --color-muted: light-dark(#68677d, #bdb9d1);
   --color-accent: light-dark(#6051b3, #c4b9ff);
   --color-accent-soft: light-dark(#eeebff, #3e365e);
+  --color-banner-copy: #f2eeff;
+  --color-banner-action: #463b86;
   --color-action: #5d50b0;
   --color-action-hover: #51449b;
   --color-on-action: white;
@@ -26,7 +28,11 @@
   --color-note-tint: #ffe4eb;
   --color-activity: #956207;
   --color-activity-tint: #fff1bf;
+}
 
+@theme inline {
+  --spacing: 0.25rem;
+  --grid-template-columns-entry: auto 1fr auto;
   --font-sans: Nunito, system-ui, sans-serif;
   --font-weight-body: 425;
   --font-weight-label: 500;
@@ -64,7 +70,9 @@
   --radius-card: 22px;
   --radius-sheet: 24px;
   --radius-pill: 999px;
+}
 
+@theme {
   --shadow-card: 0 3px 10px #34305804;
   --shadow-menu: 0 8px 40px #23204126;
   --shadow-nav: 0 6px 30px #21144924, 0 2px 6px #2114490c;

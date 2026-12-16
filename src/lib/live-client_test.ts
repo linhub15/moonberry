@@ -32,11 +32,11 @@ afterEach(() => {
   vi.clearAllMocks();
   vi.useRealTimers();
 });
-it("refreshes the right resource on push and reconciles at five minutes", () => {
+it("refreshes the right resource on push and reconciles at fifteen minutes", () => {
   const socket = getSocket(0);
   socket.dispatchEvent(new Event("open"));
   socket.dispatchEvent(new MessageEvent("message", { data: "journal" }));
-  vi.advanceTimersByTime(299999);
+  vi.advanceTimersByTime(899999);
   expect(journal).toHaveBeenCalledTimes(2);
   expect(family).toHaveBeenCalledTimes(1);
   socket.dispatchEvent(new MessageEvent("message", { data: "family" }));
@@ -46,7 +46,7 @@ it("refreshes the right resource on push and reconciles at five minutes", () => 
   expect(journal).toHaveBeenCalledTimes(3);
 });
 it("loads without an upgrade and still polls when repeated connection attempts fail", () => {
-  vi.advanceTimersByTime(150);
+  vi.advanceTimersByTime(750);
   expect(family).toHaveBeenCalledTimes(1);
   for (let i = 0; i < 3; i++) {
     getSocket(0).dispatchEvent(new Event("close"));

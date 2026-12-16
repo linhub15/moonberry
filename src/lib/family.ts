@@ -4,10 +4,27 @@ import { env } from "cloudflare:workers";
 import { auth } from "./auth";
 import type { Child } from "./child";
 
-export async function parent(request: Request) {
+export async function parent(request: Request, includeCacheKey = false) {
   const session = await auth.api.getSession({ headers: request.headers });
   if (!session) return null;
-  return memberFor(session.user.id);
+  const member = await memberFor(session.user.id);
+  if (!member || !includeCacheKey) return member;
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(env.BETTER_AUTH_SECRET),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const scope = JSON.stringify([
+    "journal-cache-v1",
+    session.session.id,
+    member.user_id,
+    member.household_id,
+  ]);
+  const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(scope));
+  return { ...member, cacheKey: btoa(String.fromCharCode(...new Uint8Array(signature))) };
 }
 
 export async function memberFor(userId: string) {

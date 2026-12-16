@@ -49,3 +49,22 @@ it("replays the stored mutation once and gives a subsequent edit a new ID", asyn
   expect(edit.event.mutationId).toEqual(expect.any(String));
   expect(edit.event.mutationId).not.toBe(event.mutationId);
 });
+
+it("pulls a concurrent remote change after a successful local save", async () => {
+  const local = { id: "local", revision: 1 } as CareEvent;
+  const remote = { id: "remote", revision: 1 } as CareEvent;
+  let reads = 0;
+  vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+    if (init.method === "POST") {
+      window.dispatchEvent(new Event("moonberry:journal"));
+      return Response.json({ event: local });
+    }
+    reads++;
+    return Response.json({ events: reads === 1 ? [] : [remote], cursor: reads });
+  });
+  const { result } = renderHook(() => useJournal("parent", "child"));
+  await waitFor(() => expect(result.current.loaded).toBe(true));
+  await act(() => result.current.save(local));
+  await waitFor(() => expect(result.current.events).toEqual([local, remote]));
+  expect(reads).toBe(2);
+});

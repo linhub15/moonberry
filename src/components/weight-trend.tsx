@@ -17,7 +17,7 @@ export function WeightTrend({ entries, zone }: { entries: CareEvent[]; zone: str
   }));
   const date = (e: CareEvent) => localDate(e.start, zone).format("MMM D, YYYY");
   return (
-    <section className="trend">
+    <section className="card trend">
       <h2>{entryContent.weight.label} over time</h2>
       <strong>{weightGrams(last) / 1000} kg</strong> · {date(last)}
       {entries.length === 1 ? (

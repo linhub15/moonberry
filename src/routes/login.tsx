@@ -83,12 +83,17 @@ function Login() {
   }
   return (
     <main className="login-wrap">
-      <Link to="/" className="brand">
+      <Link
+        to="/"
+        className="flex items-center justify-center gap-inline text-hero/heading font-emphasis tracking-[-1.3px] phone:text-title"
+      >
         <span className="brand-mark">☾</span> moonberry
       </Link>
-      <div className="login-card">
-        <span className="eyebrow">A LITTLE LESS TO REMEMBER</span>
-        <h1>
+      <div className="card p-7 phone:p-5">
+        <span className="text-micro font-control tracking-[1.7px] text-accent">
+          A LITTLE LESS TO REMEMBER
+        </span>
+        <h1 className="mt-inline">
           {reset
             ? loginLabels.choosePassword
             : requesting
@@ -97,7 +102,7 @@ function Login() {
                 ? loginLabels.join
                 : "Care, together."}
         </h1>
-        <p>
+        <p className="mt-stack mb-5 text-detail text-muted">
           {requesting
             ? "Enter your account email to receive a private link."
             : "One journal per child. Entries are private to your household."}
@@ -143,9 +148,13 @@ function Login() {
               />
             </label>
           )}
-          {notice && <p role="status">{notice}</p>}
+          {notice && (
+            <p className="mt-stack mb-5 text-detail text-muted" role="status">
+              {notice}
+            </p>
+          )}
           {error && (
-            <p role="alert" className="error">
+            <p role="alert" className="error mt-stack mb-5">
               {error}
             </p>
           )}
@@ -163,7 +172,7 @@ function Login() {
         </form>
         {!joining && (
           <Button
-            className="text-button"
+            className="text-button mt-2.5"
             disabled={busy}
             onClick={() => {
               setRequesting((current) => !current);
@@ -175,7 +184,7 @@ function Login() {
             {requesting ? loginLabels.back : loginLabels.reset}
           </Button>
         )}
-        <p className="small">
+        <p className="mt-stack text-caption text-muted">
           Private family access. Add Moonberry to your home screen after signing in.
         </p>
       </div>

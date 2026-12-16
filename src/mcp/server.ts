@@ -1,12 +1,10 @@
 import type { OAuthResourceAuth } from "@cloudflare/workers-oauth-provider";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import { env } from "cloudflare:workers";
 import { z } from "zod";
 
 import {
   kinds,
-  readStoredEvent,
   matches,
   sleepViews,
   summarize,
@@ -18,6 +16,7 @@ import { saveEvent } from "../lib/journal";
 import { InputError, eventInstant, instant, localDay, localISO, namedZone } from "../lib/time";
 import type { Access } from "../worker";
 import { active } from "./access";
+import { readToolEvents } from "./journal-read";
 import { sleepTrends } from "./sleep-trends";
 
 const timezone = z
@@ -102,20 +101,13 @@ export async function serve(request: Request, auth: OAuthResourceAuth, access: A
       },
       async (args: unknown) => {
         try {
-          const { results } = await env.DB.prepare(
-            "SELECT document FROM journal_events WHERE child_id=?",
-          )
-            .bind(access.childId)
-            .all<{ document: string }>();
-          const events = results
-            .map((r) => readStoredEvent(JSON.parse(r.document)))
-            .sort((a, b) => b.start - a.start || a.id.localeCompare(b.id));
           const input = inputSchema.parse(args);
           const explicit =
             "timezone" in input && typeof input.timezone === "string" ? input.timezone : undefined;
+          const knownZone = namedZone(explicit) ?? namedZone(access.timezone);
+          const events = await readToolEvents(name, access.childId, input, knownZone);
           const zone =
-            namedZone(explicit) ??
-            namedZone(access.timezone) ??
+            knownZone ??
             events.find((e) => !e.deleted && e.userId === userId && namedZone(e.timezone))
               ?.timezone;
           const birth =
@@ -134,6 +126,7 @@ export async function serve(request: Request, auth: OAuthResourceAuth, access: A
             ],
           };
         } catch (error) {
+          if (!(error instanceof InputError)) console.warn("Journal tool failed");
           return {
             isError: true,
             content: [

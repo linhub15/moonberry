@@ -284,7 +284,7 @@ export function EntryEditor({
         {event.revision > 0 && (
           <details>
             <summary>{editorLabels.history}</summary>
-            <p className="small">
+            <p className="text-meta text-muted">
               Originally logged by {event.author} at{" "}
               {local(event.createdAt).format("MMM D, YYYY h:mm A")}. Last edited by {event.editedBy}
               {event.source === "mcp" ? " via a connected app" : ""} at{" "}

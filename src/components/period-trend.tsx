@@ -150,7 +150,7 @@ export function PeriodTrend({
     </Button>
   );
   return (
-    <section className={sleep ? "trend sleep-trend" : "trend"}>
+    <section className={sleep ? "card trend sleep-trend" : "card trend"}>
       <div className="summary-title">
         <h2>{food ? trendLabels.feeding : entryContent[kind].label} trends</h2>
         {sleep ? (
@@ -173,7 +173,7 @@ export function PeriodTrend({
         <SleepChart periods={periods} sleeps={sleeps} zone={zone} />
       ) : (
         <>
-          <p className="small">
+          <p className="text-meta text-muted">
             24-hour periods ending at {clock(last24.to)}
             {!sleep && periods.some((p) => p.partial) ? " · * From birthdate" : ""}
           </p>
@@ -239,21 +239,23 @@ export function PeriodTrend({
         </>
       )}
       {food ? (
-        <p className="small">
+        <p className="text-meta text-muted">
           Hourly average is measured milk divided by 24. {trendLabels.lastDay} · {feedTypes.breast}{" "}
           {last24.breast} mL · {feedTypes.formula} {last24.formula} mL
           {last24.unspecified > 0 && ` · Other milk ${last24.unspecified} mL`} · {feedTypes.nursing}{" "}
           {last24.nursing}
         </p>
       ) : sleep ? (
-        <p className="small">
+        <p className="text-meta text-muted">
           {periods.some((p, i) => p.partial && (table || i > 0)) && "* From birthdate. "}
           {periods.some((p) => p.estimated) && "~ includes estimated wake-ups. "}
           {last24.ongoing && "Current sleep included. "}
           {periods.some((p) => p.incomplete > 0) && "Unknown wake-ups excluded."}
         </p>
       ) : (
-        <p className="small">Last 12h · {diaperCounts(last12)}. Mixed diapers count in both.</p>
+        <p className="text-meta text-muted">
+          Last 12h · {diaperCounts(last12)}. Mixed diapers count in both.
+        </p>
       )}
       {sleep && toggleHistory}
     </section>

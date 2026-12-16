@@ -42,7 +42,7 @@ export default {
         .first<{ household_id: string }>();
       if (!member) return new Response(null, { status: 401 });
       return room(member.household_id).fetch("https://room/subscribe", {
-        headers: { Upgrade: "websocket" },
+        headers: { Upgrade: "websocket", "X-Moonberry-Tab": url.searchParams.get("tab") ?? "" },
       });
     }
     if (

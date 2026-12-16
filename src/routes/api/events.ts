@@ -4,6 +4,7 @@ import { env } from "cloudflare:workers";
 import { auth } from "#/lib/auth";
 import { readStoredEvent } from "#/lib/events";
 import { saveEvent } from "#/lib/journal";
+import { warnSlowQuery } from "#/lib/query-timing";
 import { reply as response } from "#/lib/reply";
 
 async function session(request: Request) {
@@ -45,6 +46,7 @@ export const Route = createFileRoute("/api/events")({
                 ],
           );
           if (!rows || (!after && !mark?.results[0])) throw new Error("Missing journal snapshot");
+          warnSlowQuery("snapshot", rows.meta);
           const entries = rows.results as { id: string; document: string }[];
           return response({
             events: entries.slice(0, 250).map((r) => readStoredEvent(JSON.parse(r.document))),
@@ -52,11 +54,12 @@ export const Route = createFileRoute("/api/events")({
             after: entries.length > 250 ? entries[249]?.id : null,
           });
         }
-        const { results } = await env.DB.prepare(
+        const { results, meta } = await env.DB.prepare(
           "SELECT seq,document FROM journal_changes WHERE child_id=? AND seq > ? ORDER BY seq LIMIT 251",
         )
           .bind(who.childId, cursor)
           .all<{ seq: number; document: string }>();
+        warnSlowQuery("changes", meta);
         const changes = results.slice(0, 250);
         return response({
           events: changes.map((r) => readStoredEvent(JSON.parse(r.document))),
@@ -71,16 +74,19 @@ export const Route = createFileRoute("/api/events")({
           return response({ error: "Invalid origin" }, 403);
         if (Number(request.headers.get("content-length") || 0) > 20000)
           return response({ error: "Entry too large" }, 413);
+        const raw = await request.text();
+        if (raw.length > 20000) return response({ error: "Entry too large" }, 413);
+        let body;
         try {
-          const raw = await request.text();
-          if (raw.length > 20000) return response({ error: "Entry too large" }, 413);
-          const body = JSON.parse(raw);
-          return await saveEvent(who, body);
-        } catch (error) {
-          return response(
-            { error: error instanceof Error ? error.message : "Could not save entry" },
-            400,
-          );
+          body = JSON.parse(raw);
+        } catch {
+          return response({ error: "Invalid entry" }, 400);
+        }
+        try {
+          return await saveEvent(who, body, false, request.headers.get("X-Moonberry-Tab"));
+        } catch {
+          console.warn("Journal save failed");
+          return response({ error: "Could not save entry. Please retry." }, 500);
         }
       },
     },

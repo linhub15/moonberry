@@ -113,7 +113,7 @@ async function openJournal(
   let live: WebSocketRoute | undefined;
   let timezone: string | null = null;
   let edited: CareEvent | undefined;
-  await page.routeWebSocket("**/api/live", (ws) => {
+  await page.routeWebSocket("**/api/live?*", (ws) => {
     live = ws;
   });
   await page.route("**/api/**", (route) => {
@@ -134,6 +134,7 @@ async function openJournal(
       if (url.pathname === "/api/family")
         return route.fulfill({
           json: {
+            cacheKey: btoa("m".repeat(32)),
             user_id: user.id,
             label: user.name,
             role: "owner",
@@ -241,7 +242,7 @@ test("changing time zone changes the editor clock without moving a saved entry",
   await page.getByRole("button", { name: "Settings", exact: true }).tap();
   const sheet = page.getByRole("dialog");
   await sheet.getByRole("button", { name: /My account/ }).tap();
-  await sheet.locator(".timezone-field .dropdown").tap();
+  await sheet.getByRole("combobox", { name: /Time zone/i }).tap();
   await page.getByPlaceholder("Search by city").fill("Edmonton");
   await page.getByRole("option", { name: "America/Edmonton" }).tap();
   await sheet.getByRole("button", { name: "Save changes" }).tap();
@@ -338,7 +339,7 @@ test("sync stays quiet until a failure and Retry catches up", async ({ page }) =
   const diapers = page.locator(".snapshot.diaper");
   await expect(diapers).toContainText("18 pee");
   await expect(
-    page.locator(".app-header").getByRole("button", { name: /sync|pending|saved/i }),
+    page.getByRole("banner").getByRole("button", { name: /sync|pending|saved/i }),
   ).toHaveCount(0);
   await expect(warning).toHaveCount(0);
   await page.route(
@@ -495,7 +496,7 @@ test("timeline entry press covers the padded row and opens the editor", async ({
   const bounds = await row.boundingBox();
   if (!bounds) throw new Error("Missing entry");
   const highlight = await page
-    .locator(".avatar")
+    .getByRole("button", { name: "Settings", exact: true })
     .evaluate((badge) => getComputedStyle(badge).backgroundColor);
   const background = () =>
     row.evaluate((entry) => getComputedStyle(entry, "::after").backgroundColor);
@@ -548,12 +549,14 @@ test("Home totals follow the selected timeframe without changing the 12h compari
   ] as const) {
     await selector.getByRole("button", { name: label }).tap();
     await expect(selector.getByRole("button", { pressed: true })).toHaveText(label);
-    await expect(page.locator(".snapshot.sleep .metric")).toContainText(sleep);
-    await expect(page.locator(".snapshot.food .metric")).toContainText(milk);
-    await expect(page.locator(".snapshot.diaper .metric > span")).toHaveText(
+    await expect(page.locator(".snapshot.sleep [data-testid=metric]")).toContainText(sleep);
+    await expect(page.locator(".snapshot.food [data-testid=metric]")).toContainText(milk);
+    await expect(page.locator(".snapshot.diaper [data-testid=metric] > span")).toHaveText(
       `${count} pee · 0 poo`,
     );
-    await expect(page.locator(".snapshot.diaper small")).toHaveText("12h · 18 pee · 0 poo");
+    await expect(page.locator(".snapshot.diaper [data-testid=metric] small")).toHaveText(
+      "12h · 18 pee · 0 poo",
+    );
     await expect(page.locator(".snapshot.weight")).toHaveText(weight, { useInnerText: true });
     if (count === 20)
       await page.screenshot({ path: testInfo.outputPath("month.png"), animations: "disabled" });
@@ -571,5 +574,30 @@ test("Food trends use the editor's feeding labels", async ({ page }) => {
   await page.getByRole("button", { name: "Close" }).tap();
   await page.locator(".snapshot.food").tap();
   await expect(page.locator(".trend")).toContainText(`${breast} 90 mL · ${formula} 0 mL`);
+  journal.verify();
+});
+
+test("reopens an encrypted journal with an authenticated incremental read", async ({ page }) => {
+  const journal = await openJournal(page);
+  await expect
+    .poll(() => page.evaluate(() => !!localStorage.getItem("moonberry-journal-v1")))
+    .toBe(true);
+  const next = page.waitForRequest((request) => request.url().includes("/api/events?"));
+  await page.reload();
+  const params = new URL((await next).url()).searchParams;
+  expect(params.has("snapshot")).toBe(false);
+  expect(Number(params.get("cursor"))).toBeGreaterThan(0);
+  await page.locator(".snapshot.diaper").tap();
+  await expect(page.locator(".event-row")).toHaveCount(18);
+  journal.verify();
+});
+
+test("the age guide keeps its table and references inside the sheet", async ({ page }) => {
+  const journal = await openJournal(page);
+  await page.getByRole("button", { name: /Age guide/ }).tap();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet.getByRole("table")).toBeVisible();
+  await expect(sheet.getByRole("link").first()).toBeVisible();
+  expect(await sheet.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   journal.verify();
 });

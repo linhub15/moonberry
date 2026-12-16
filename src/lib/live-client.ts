@@ -1,5 +1,6 @@
 import ReconnectingWebSocket from "partysocket/ws";
 
+export const tabId = typeof window === "undefined" ? "" : crypto.randomUUID();
 export const journalSignal = "moonberry:journal";
 
 export function watchHousehold(refreshFamily: () => void) {
@@ -37,8 +38,9 @@ export function watchHousehold(refreshFamily: () => void) {
       refresh();
       return;
     }
-    fallback = window.setTimeout(refresh, 150);
+    fallback = window.setTimeout(refresh, 750);
     const url = new URL("/api/live", location.href);
+    url.searchParams.set("tab", tabId);
     url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
     const connection = new ReconnectingWebSocket(url.href, [], {
       maxReconnectionDelay: 60_000,
@@ -50,7 +52,7 @@ export function watchHousehold(refreshFamily: () => void) {
       if (socket !== connection) return;
       window.clearTimeout(fallback);
       refresh();
-      schedule(300_000);
+      schedule(900_000);
     });
     connection.addEventListener("message", ({ data }) => {
       if (socket !== connection) return;
@@ -58,7 +60,10 @@ export function watchHousehold(refreshFamily: () => void) {
       if (data === "journal") journal();
     });
     connection.addEventListener("close", () => {
-      if (socket === connection) schedule(30_000);
+      if (socket === connection) {
+        if (interval !== 30_000) console.debug("Live connection lost. Polling until reconnected.");
+        schedule(30_000);
+      }
     });
   }
   function resume() {

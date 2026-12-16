@@ -2,6 +2,7 @@ import "@tanstack/react-start/server-only";
 import { env } from "cloudflare:workers";
 
 import { overlappingSleep, readStoredEvent, validateDraft, type CareEvent } from "./events";
+import { warnSlowQuery } from "./query-timing";
 import { notify } from "./realtime";
 import { reply as response } from "./reply";
 
@@ -9,8 +10,14 @@ export async function saveEvent(
   who: { household_id: string; childId: string; user_id: string; label: string },
   body: { event: unknown; expectedRevision: number },
   viaMcp = false,
+  tab: string | null = null,
 ) {
-  const draft = validateDraft(body.event);
+  let draft;
+  try {
+    draft = validateDraft(body?.event);
+  } catch (error) {
+    return response({ error: error instanceof Error ? error.message : "Invalid entry" }, 400);
+  }
   const caregiver = who.label;
   const expected = body.expectedRevision;
   if (!Number.isSafeInteger(expected) || expected < 0)
@@ -109,8 +116,9 @@ export async function saveEvent(
             sleepSequence,
           )
           .run();
+  warnSlowQuery("write", write.meta);
   if (write.meta.changes === 0)
     return response({ error: "This entry changed on another phone. Refresh and review it." }, 409);
-  notify(who.household_id, "journal");
+  notify(who.household_id, "journal", tab);
   return response({ event });
 }

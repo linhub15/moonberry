@@ -104,7 +104,7 @@ export const Route = createFileRoute("/api/family")({
   server: {
     handlers: {
       GET: async ({ request }) => {
-        const member = await parent(request);
+        const member = await parent(request, true);
         return member ? reply(member) : reply({ error: "Sign in as a household member." }, 401);
       },
       POST: async ({ request }) => {

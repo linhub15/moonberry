@@ -2,6 +2,8 @@
 
 A mobile-first family care journal built with React, TanStack Start, Better Auth and Cloudflare D1. Tracks breast milk, formula, nursing, solids, diapers, sleep, weight, activities and notes, with tags, search, caregiver labels, reports and CSV export.
 
+See the [contributor guide](CONTRIBUTING.md) for the code map, data model and test workflow.
+
 ## Local development
 
 Use the pinned pnpm and Node versions in `package.json`.
@@ -26,19 +28,21 @@ Milk defaults to mL. Daily volume includes measured bottles, with old unspecifie
 
 ## Live updates
 
-D1 holds the journal and its revision history. A visible page opens a same-origin WebSocket through the Worker. The Worker checks the session and chooses the household's SQLite-backed Durable Object. The object uses WebSocket hibernation, stores no journal rows and only broadcasts `journal` or `family` after a write. Each browser reads the changes through the normal authenticated API. Connected app writes use the same notification path.
+D1 holds the journal and its revision history. A visible page opens a same-origin WebSocket through the Worker. The Worker checks the session and chooses the household's SQLite-backed Durable Object. The object uses WebSocket hibernation, stores no journal rows and only broadcasts `journal` or `family` after a write. The saving tab uses the confirmed entry from its POST response. Other tabs read changes through the authenticated API. A failed save or a notification during a save still triggers reconciliation. Connected app writes use the same notification path.
 
-[PartySocket](https://github.com/cloudflare/partykit/blob/main/packages/partysocket/README.md) reconnects the socket. The browser checks for missed changes on connection and every five minutes while connected, falling back to 30 seconds when disconnected. Hidden pages close their sockets and stop polling. A dropped notification can wait until the next check. Saves still require a network connection.
+[PartySocket](https://github.com/cloudflare/partykit/blob/main/packages/partysocket/README.md) reconnects the socket. The browser checks for missed changes on connection and every 15 minutes while connected, falling back to 30 seconds when disconnected. Hidden pages close their sockets and stop polling. A dropped notification can wait until the next check. Saves still require a network connection.
 
-The initial snapshot reads current entries in indexed ID order, including deleted entries needed to reconstruct sleep. Its first page records a change cursor in the same D1 transaction. After a multi-page load the browser replays edits since that cursor. Older clients can still read the change feed from zero. Startup work scales with the number of entries in the selected journal. Sleep overlap validation also reads that journal on sleep saves.
+The initial snapshot reads current entries in indexed ID order, including deleted entries needed to reconstruct sleep. Its first page records a change cursor in the same D1 transaction. After a multi-page load the browser replays edits since that cursor. Older clients can still read the change feed from zero. A browser keeps one AES-GCM encrypted snapshot of up to 2 MB in local storage. The authenticated family response supplies a key scoped to the session, user and household. The child ID is authenticated with the ciphertext. The app checks for changes online before displaying the snapshot and clears the cache on sign-out. Missing storage, a new session, a different child or an invalid snapshot triggers a fresh load. Legacy pending writes remain separate. Sleep overlap validation also reads that journal on sleep saves.
 
-For two continuously visible, connected tabs, scheduled checks total 1,152 Worker requests per day (two endpoints every five minutes per tab), down from 11,520. This excludes startup, writes, event-driven refreshes, reconnects, authentication and other traffic. See [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/), [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/) and [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/). The `LiveRoom` export in `cloudflare.config.ts` declares the Durable Object lifecycle. The Worker uses the same-script export to address each household.
+For two continuously visible, connected tabs, scheduled checks total 384 Worker requests per day (two endpoints every 15 minutes per tab), down from 1,152. This excludes startup, writes, event-driven refreshes, reconnects, authentication and other traffic. See [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/), [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/) and [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/). The `LiveRoom` export in `cloudflare.config.ts` declares the Durable Object lifecycle. The Worker uses the same-script export to address each household.
+
+See the [sync benchmark](docs/sync-benchmark.md) for request counts, CPU measurements and usage projections.
 
 ## Deployment
 
 Run `pnpm run deploy` to release Moonberry. Authenticate with `pnpm exec cf auth login` if needed.
 
-1. Run type checking, lint, formatting checks, tests and the production build.
+1. Run `pnpm run verify` to check formatting, lint, types, dependencies, source tests, the production build and both mobile profiles. Install Chromium once with `pnpm exec playwright install chromium`.
 2. Run `cf deploy --prebuilt --dry-run --no-provision` and check the required secret names with `cf workers secrets list`.
 3. Apply pending remote D1 migrations using the `DB` binding.
 4. Publish the same checked build with `cf deploy --prebuilt --no-provision`. This includes static assets and the Durable Object lifecycle declaration.
@@ -61,7 +65,7 @@ Local and production databases are separate. Historical PostgreSQL starter migra
 
 The Worker serves Streamable HTTP at `/mcp`. Each OAuth connection belongs to one parent and one selected child. Read access includes the full journal, including notes. Only authorize a client you trust with that data. Disconnect it under **Settings > My account > Connected apps**. Disconnecting blocks future requests. It cannot recall data the client has already received.
 
-For local testing, run migrations through 0004 and start the app on `http://localhost:3000`. For remote use, follow the deployment steps above, including the 0003 migration precautions. Apply 0004 before deploying. Set `BETTER_AUTH_URL` to the exact public origin. The Worker needs a dedicated `OAUTH_KV` namespace for OAuth state. The production namespace ID is pinned in `cloudflare.config.ts`. Local development uses emulated storage. For another deployment, create a separate namespace and update its ID before deploying.
+For local testing, run `pnpm db:migrate:local` and start the app on `http://localhost:3000`. For remote use, follow the deployment steps above, including the 0003 migration precautions. Apply pending migrations before deploying. Migration 0007 adds an index for date ranges. Set `BETTER_AUTH_URL` to the exact public origin. The Worker needs a dedicated `OAUTH_KV` namespace for OAuth state. The production namespace ID is pinned in `cloudflare.config.ts`. Local development uses emulated storage. For another deployment, create a separate namespace and update its ID before deploying.
 
 ### Codex
 
@@ -135,7 +139,7 @@ Vite+ runs the quality checks using the project's pinned dependencies. Configure
 - `pnpm lint` runs type-aware checks, including React hooks, accessible labels, duplicate imports, import cycles, unhandled promises and focused or skipped tests. Warnings fail the command. Tailwind checks cover ordering, duplicates, conflicts, unknown and deprecated classes, and partially constructed class names.
 - Keep app code in `src/` and `public/` comment-free. `pnpm lint` and `pnpm check` reject comments in JavaScript, TypeScript, JSX, TSX and CSS. The generated route tree is excluded. Keep explanations in documentation.
 - `pnpm lint:fix` applies automatic lint fixes. Use `pnpm fmt` (`vp fmt`) to format and sort imports and Tailwind classes or `pnpm fmt:check` to inspect without writing.
-- `pnpm check` runs Vite+ formatting, lint and type checks, then Knip, the unit suite and the Cloudflare build. The release script runs this same command.
+- `pnpm check` runs Vite+ formatting, lint and type checks, then Knip, the unit suite and the Cloudflare build. The release script runs `pnpm run verify`, which adds Playwright checks against that same build.
 
 Run `pnpm test` for the source tests under `src/`. To check mobile flows, install Chromium once with `pnpm exec playwright install chromium`, then run `pnpm test:mobile`. It builds the app and starts its own preview on `127.0.0.1:4188`. The tests simulate touch in light and dark themes with synthetic journal data. They intercept API calls and WebSocket messages and block service workers. No parent account is needed.
 

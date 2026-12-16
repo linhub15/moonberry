@@ -5,11 +5,14 @@ export function room(household: string) {
   return workerExports.LiveRoom.getByName(household);
 }
 
-export function notify(household: string, topic: "journal" | "family") {
+export function notify(household: string, topic: "journal" | "family", tab: string | null = null) {
   waitUntil(
     Promise.resolve()
       .then(async () => {
-        const res = await room(household).fetch("https://room/" + topic, { method: "POST" });
+        const res = await room(household).fetch("https://room/" + topic, {
+          method: "POST",
+          headers: { "X-Moonberry-Tab": tab ?? "" },
+        });
         if (!res.ok) throw new Error();
       })
       .catch(() => console.warn("Live notification unavailable")),

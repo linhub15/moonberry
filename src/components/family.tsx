@@ -1,9 +1,7 @@
 import { Button } from "@base-ui/react/button";
-import { Combobox } from "@base-ui/react/combobox";
 import { Input } from "@base-ui/react/input";
 import {
   Baby,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   CircleUserRound,
@@ -23,7 +21,9 @@ import { formText } from "#/lib/form-text";
 import { familyLabels, genderOptions, loginLabels, settingsTitles } from "#/lib/labels";
 
 import { Sheet } from "./controls";
+import { TimezoneField } from "./timezone-field";
 export type Member = {
+  cacheKey?: string;
   user_id: string;
   role: string;
   label: string;
@@ -33,60 +33,6 @@ export type Member = {
   partner: string | null;
   invited: string | null;
 };
-
-function TimezoneField({ value, change }: { value: string; change: (zone: string) => void }) {
-  const [zones] = useState(() => {
-    const names = Intl.supportedValuesOf?.("timeZone") ?? moment.tz.names();
-    return [
-      "",
-      ...new Set([
-        "UTC",
-        ...names.filter((name) => moment.tz.zone(name)),
-        ...(value ? [value] : []),
-      ]),
-    ];
-  });
-  const label = (name: string) =>
-    name
-      ? name.replaceAll("_", " ")
-      : `Device (${Intl.DateTimeFormat().resolvedOptions().timeZone})`;
-  return (
-    <div className="timezone-field">
-      <input type="hidden" name="timezone" value={value} />
-      <Combobox.Root
-        items={zones}
-        value={value}
-        onValueChange={(v) => change(v ?? "")}
-        itemToStringLabel={label}
-      >
-        <Combobox.Label className="field-label">{familyLabels.timeZone}</Combobox.Label>
-        <Combobox.Trigger className="dropdown">
-          <span>{label(value)}</span>
-          <ChevronDown size={17} />
-        </Combobox.Trigger>
-        <Combobox.Portal>
-          <Combobox.Positioner className="options zone-options" sideOffset={5}>
-            <Combobox.Popup>
-              <Combobox.Input
-                aria-label={familyLabels.findZone}
-                placeholder={familyLabels.searchZone}
-              />
-              <Combobox.Empty>{familyLabels.noZone}</Combobox.Empty>
-              <Combobox.List>
-                {(name: string) => (
-                  <Combobox.Item key={name} value={name}>
-                    {label(name)}
-                  </Combobox.Item>
-                )}
-              </Combobox.List>
-            </Combobox.Popup>
-          </Combobox.Positioner>
-        </Combobox.Portal>
-      </Combobox.Root>
-      <small>Applies to your journal on all your devices.</small>
-    </div>
-  );
-}
 
 function ChildFields({ child, zone }: { child?: Child; zone: string }) {
   const [gender, setGender] = useState(child?.gender === "Other" ? "" : (child?.gender ?? ""));
@@ -245,7 +191,7 @@ export function FamilySettings({
         <>
           {page !== "menu" && (
             <Button
-              className="settings-back"
+              className="-ms-stack -me-compact grid size-touch place-items-center rounded-full text-accent hover:bg-accent-soft active:bg-accent-soft"
               aria-label={
                 page === "password"
                   ? `Back to ${settingsTitles.account.toLowerCase()}`
@@ -278,7 +224,9 @@ export function FamilySettings({
     >
       {page === "menu" && (
         <>
-          <h3 className="settings-label">{familyLabels.children}</h3>
+          <h3 className="mx-tight mt-4.5 mb-1.75 text-detail font-label text-muted select-none">
+            {familyLabels.children}
+          </h3>
           <div className="settings-list">
             {member.children.map((c) => (
               <Button key={c.id} onClick={() => go({ childId: c.id })}>
@@ -299,7 +247,9 @@ export function FamilySettings({
               <span>{familyLabels.addChild}</span>
             </Button>
           </div>
-          <h3 className="settings-label">{familyLabels.people}</h3>
+          <h3 className="mx-tight mt-4.5 mb-1.75 text-detail font-label text-muted select-none">
+            {familyLabels.people}
+          </h3>
           <div className="settings-list">
             <Button onClick={() => go("people")}>
               <UsersRound />
@@ -376,14 +326,14 @@ export function FamilySettings({
               }}
             >
               <h3>{member.invited ? familyLabels.pending : familyLabels.invite}</h3>
-              <p className="small">Each link works once and expires in 24 hours.</p>
+              <p className="text-meta text-muted">Each link works once and expires in 24 hours.</p>
               <label>
                 {familyLabels.parentEmail}
                 <Input name="email" type="email" required defaultValue={member.invited || ""} />
               </label>
               {member.invited && (
                 <Button
-                  className="text-button cancel-invite"
+                  className="text-button wrap-anywhere whitespace-normal"
                   type="button"
                   disabled={busy}
                   onClick={(e) => void submit("cancel", e.currentTarget.form!)}

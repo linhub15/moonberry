@@ -1,25 +1,16 @@
 import { Button } from "@base-ui/react/button";
-import { Menu } from "@base-ui/react/menu";
 import { createFileRoute, Link, useLocation, useRouter } from "@tanstack/react-router";
-import {
-  House,
-  ChevronDown,
-  ChevronRight,
-  Check,
-  Download,
-  Timeline,
-  Plus,
-  Sun,
-  SlidersHorizontal,
-} from "lucide-react";
+import { House, ChevronRight, Timeline, Plus, SlidersHorizontal } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { AgeGuide } from "#/components/age-guide";
 import { Dropdown, Sheet } from "#/components/controls";
+import { Dashboard } from "#/components/dashboard";
 import { EntryEditor } from "#/components/entry-editor";
 import { categoryOptions, EntryIcon } from "#/components/entry-icon";
 import { FamilySettings, type Member, type SettingsPage } from "#/components/family";
 import { FilterSheet } from "#/components/filter-sheet";
+import { JournalHeader } from "#/components/journal-header";
 import { PeriodTrend } from "#/components/period-trend";
 import { TimelineEntries } from "#/components/timeline-entries";
 import { WeightTrend } from "#/components/weight-trend";
@@ -29,25 +20,15 @@ import { useJournalHistory, useJournalSummary } from "#/hooks/use-journal-histor
 import { useOnline } from "#/hooks/use-online";
 import { useTimeline, emptyFilters, type TimelineFilters } from "#/hooks/use-timeline";
 import { authClient } from "#/lib/auth_client";
-import {
-  type CareEvent,
-  type Kind,
-  csv,
-  duration,
-  weightGrams,
-  validateDraft,
-  overlappingSleep,
-} from "#/lib/events";
+import { type CareEvent, type Kind, csv, validateDraft, overlappingSleep } from "#/lib/events";
+import { clearJournalCache } from "#/lib/journal-cache";
 import {
   entryContent,
   kinds,
   navigation,
-  diaperCounts,
   loginLabels,
-  settingsTitles,
   timelineLabels,
   snapshotWindows,
-  homeLabels,
 } from "#/lib/labels";
 import { watchHousehold } from "#/lib/live-client";
 import { journalClock, localDay, namedZone } from "#/lib/time";
@@ -65,10 +46,6 @@ function scrollToTop() {
     behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
   });
 }
-function lastLogged(ms: number) {
-  return ms < 60000 ? "Just now" : `${duration(ms)} ago`;
-}
-
 function confirmSave() {
   try {
     if (
@@ -130,6 +107,7 @@ function Journal() {
         const response = await fetch("/api/family");
         if (!alive || requestVersion !== version.current) return;
         if (!response.ok) {
+          if (response.status === 401) clearJournalCache();
           setFailed(true);
           return;
         }
@@ -209,7 +187,7 @@ function ChildJournal({
   select: (id: string) => void;
   update: (m: Member) => void;
 }) {
-  const journal = useJournal(member.user_id, child.id);
+  const journal = useJournal(member.user_id, child.id, member.cacheKey);
   const router = useRouter();
   const timeline = useLocation({ select: (location) => location.state.moonberryTimeline === true });
   const [menu, setMenu] = useState(false);
@@ -258,22 +236,8 @@ function ChildJournal({
   const zone = namedZone(member.timezone ?? undefined) ?? deviceZone();
   const { local, time } = journalClock(zone);
   const birth = birthTime(child.birthdate, zone);
-  const {
-    events,
-    sleeps,
-    sleepMap,
-    active,
-    latestSleep,
-    live,
-    lastWeight,
-    priorWeight,
-    lastFood,
-    lastDiaper,
-    tags,
-  } = useJournalHistory(journal.events, birth);
-  const latestWake = latestSleep?.end ?? null;
-  const gain =
-    lastWeight && priorWeight ? weightGrams(lastWeight) - weightGrams(priorWeight) : null;
+  const history = useJournalHistory(journal.events, birth);
+  const { events, sleeps, sleepMap, live, tags } = history;
   const [timeframe, setTimeframe] = useState<(typeof snapshotWindows)[number]>(snapshotWindows[0]);
   const { stats, topics, age } = useJournalSummary(
     events,
@@ -283,7 +247,7 @@ function ChildJournal({
     zone,
     timeframe.days,
   );
-  const { last12, last24, snapshot } = stats;
+  const { last24 } = stats;
   const guide = (
     <AgeGuide
       age={age}
@@ -392,6 +356,7 @@ function ChildJournal({
       throw new Error("Could not sign out. Try again.");
     }
 
+    clearJournalCache();
     localStorage.removeItem("moonberry-signed-in");
     window.location.replace("/login");
   }
@@ -405,58 +370,14 @@ function ChildJournal({
           : null;
   return (
     <div className="app-shell">
-      <header className="app-header">
-        <Menu.Root>
-          <Menu.Trigger className="identity">
-            <span className="brand-mark" aria-hidden="true" />
-            <span className="grid min-w-0 gap-px leading-heading">
-              <span className="child-name truncate">{child.name}</span>
-              {age && <span className="text-meta font-body text-muted">{age} old</span>}
-            </span>
-            <ChevronDown size={18} />
-          </Menu.Trigger>
-          <Menu.Portal>
-            <Menu.Positioner className="options child-menu" align="start" sideOffset={6}>
-              <Menu.Popup aria-label={navigation.chooseChild}>
-                <Menu.RadioGroup value={child.id} onValueChange={select}>
-                  {member.children.map((c) => (
-                    <Menu.RadioItem key={c.id} value={c.id}>
-                      {c.name}
-                      <Menu.RadioItemIndicator>
-                        <Check size={17} />
-                      </Menu.RadioItemIndicator>
-                    </Menu.RadioItem>
-                  ))}
-                </Menu.RadioGroup>
-                <Menu.Separator />
-                <Menu.Item onClick={() => setSettings("add")}>
-                  <Plus size={18} />
-                  {settingsTitles.add}
-                </Menu.Item>
-              </Menu.Popup>
-            </Menu.Positioner>
-          </Menu.Portal>
-        </Menu.Root>
-        <div className="header-actions">
-          {canInstall && (
-            <Button
-              className="install-button"
-              onClick={() => setInstall(true)}
-              aria-label={navigation.installApp}
-            >
-              <Download size={18} />
-              <span>{navigation.install}</span>
-            </Button>
-          )}
-          <Button
-            className="avatar"
-            onClick={() => setSettings("menu")}
-            aria-label={settingsTitles.menu}
-          >
-            {author ? author.charAt(0).toUpperCase() : "?"}
-          </Button>
-        </div>
-      </header>
+      <JournalHeader
+        member={member}
+        child={child}
+        age={age}
+        select={select}
+        setSettings={setSettings}
+        install={canInstall ? () => setInstall(true) : undefined}
+      />
       <main>
         <h1 className="sr-only">{timeline ? navigation.timeline : child.name + "’s journal"}</h1>
         <div className="sr-only" role="status">
@@ -500,145 +421,23 @@ function ChildJournal({
             </p>
           )
         ) : !timeline ? (
-          <div className="today-tools">
-            <section className="sleep-banner">
-              <div className="sleep-copy">
-                <h2>
-                  {active
-                    ? now - active.event.start < 60000
-                      ? "Just fell asleep"
-                      : `Asleep for ${duration(now - active.event.start)}`
-                    : latestSleep?.incomplete
-                      ? "Wake-up time unknown"
-                      : latestWake !== null
-                        ? now - latestWake < 60000
-                          ? "Just woke up"
-                          : `Awake for ${duration(now - latestWake)}`
-                        : "No sleep logged"}
-                </h2>
-                <p>
-                  {active
-                    ? `Since ${time(active.event.start)}`
-                    : latestSleep?.incomplete
-                      ? "Open sleep history to add a wake-up time."
-                      : latestWake !== null
-                        ? `Woke at ${time(latestWake)}${latestSleep?.estimated ? " · estimated from feeding" : ""}`
-                        : "Start a timer for the next nap."}
-                </p>
-              </div>
-              <Button
-                className="sleep-action"
-                disabled={journal.syncing}
-                onClick={() => {
-                  if (active)
-                    setEditor({
-                      ...active.event,
-                      end: Date.now(),
-                      endTimezone: zone,
-                    });
-                  else create("sleep");
-                }}
-              >
-                {active ? homeLabels.wokeUp : homeLabels.fellAsleep}
-                {active ? <Sun size={17} /> : <EntryIcon kind="sleep" size={17} />}
-              </Button>
-            </section>
-            <div className="snapshot-window">
-              <h2 className="text-meta font-control">
-                {snapshot.partial ? homeLabels.sinceBirth : timeframe.description}
-              </h2>
-              <div className="grid grid-cols-3" role="group" aria-label={homeLabels.timeframe}>
-                {snapshotWindows.map((option) => (
-                  <Button
-                    key={option.days}
-                    aria-pressed={timeframe.days === option.days}
-                    title={option.description}
-                    onClick={() => setTimeframe(option)}
-                  >
-                    <span>{option.label}</span>
-                  </Button>
-                ))}
-              </div>
-            </div>
-            <div className="snapshots">
-              <Button className="snapshot sleep" onClick={() => openTimeline("sleep")}>
-                <span className="quick-icon">
-                  <EntryIcon kind="sleep" />
-                </span>
-                <span>
-                  <strong>{entryContent.sleep.label}</strong>
-                  <span>
-                    {snapshot.wakes} {snapshot.wakes === 1 ? "wake-up" : "wake-ups"}
-                  </span>
-                </span>
-                <span className="metric">
-                  <span>{duration(snapshot.sleep)}</span>
-                  {snapshot.longest > 0 && <small>Longest {duration(snapshot.longest)}</small>}
-                </span>
-              </Button>
-              <Button className="snapshot food" onClick={() => openTimeline("food")}>
-                <span className="quick-icon">
-                  <EntryIcon kind="food" />
-                </span>
-                <span>
-                  <strong>{entryContent.food.label}</strong>
-                  <span>{lastFood ? lastLogged(now - lastFood.start) : homeLabels.noneLogged}</span>
-                </span>
-                <span className="metric">
-                  <span>
-                    {snapshot.milkPerHour === null ? homeLabels.noVolume : snapshot.milk + " mL"}
-                  </span>
-                  <small>
-                    {snapshot.feeds} {snapshot.feeds === 1 ? "feed" : "feeds"}
-                    {!snapshot.partial &&
-                      snapshot.milkPerHour !== null &&
-                      " · " + snapshot.milkPerHour.toFixed(1) + " mL/h"}
-                  </small>
-                </span>
-              </Button>
-              <Button className="snapshot diaper" onClick={() => openTimeline("diaper")}>
-                <span className="quick-icon">
-                  <EntryIcon kind="diaper" />
-                </span>
-                <span>
-                  <strong>{entryContent.diaper.label}</strong>
-                  <span>
-                    {lastDiaper ? lastLogged(now - lastDiaper.start) : homeLabels.noneLogged}
-                  </span>
-                </span>
-                <span className="metric">
-                  <span>{diaperCounts(snapshot)}</span>
-                  <small>12h · {diaperCounts(last12)}</small>
-                </span>
-              </Button>
-            </div>
-            <h2 className="measurement-label">{homeLabels.measurement}</h2>
-            <Button className="snapshot weight" onClick={() => openTimeline("weight")}>
-              <span className="quick-icon">
-                <EntryIcon kind="weight" />
-              </span>
-              <span>
-                <strong>{entryContent.weight.label}</strong>
-                <span>
-                  {lastWeight ? local(lastWeight.start).format("MMM D") : homeLabels.noMeasurements}
-                </span>
-              </span>
-              {lastWeight ? (
-                <span className="metric">
-                  {weightGrams(lastWeight) / 1000} kg
-                  {gain !== null && priorWeight && (
-                    <small>
-                      {gain > 0 ? "+" : ""}
-                      {gain} g since {local(priorWeight.start).format("MMM D")}
-                    </small>
-                  )}
-                </span>
-              ) : (
-                <span />
-              )}
-            </Button>
+          <Dashboard
+            history={history}
+            stats={stats}
+            now={now}
+            zone={zone}
+            timeframe={timeframe}
+            setTimeframe={setTimeframe}
+            openTimeline={openTimeline}
+            syncing={journal.syncing}
+            onSleep={() => {
+              if (history.active)
+                setEditor({ ...history.active.event, end: Date.now(), endTimezone: zone });
+              else create("sleep");
+            }}
+          >
             {guide}
-          </div>
+          </Dashboard>
         ) : (
           <div className="timeline-view">
             <div className="timeline-controls flex items-center gap-stack">
@@ -691,7 +490,7 @@ function ChildJournal({
               <PeriodTrend key={kind} kind={kind} stats={stats} sleeps={sleeps} zone={zone} />
             )}
             {!extraFilters && ["weight", "food", "diaper", "sleep"].includes(kind) && guide}
-            <section className="timeline min-w-0 self-start">
+            <section className="card timeline min-w-0 self-start">
               {filtered.length === 0 ? (
                 <div className="empty">
                   <h2>{timelineLabels.empty}</h2>
@@ -754,11 +553,11 @@ function ChildJournal({
       </nav>
       {menu && (
         <Sheet title={navigation.addEntry} close={() => setMenu(false)} dismissible>
-          <div className="add-list">
+          <div className="add-list mt-gutter grid gap-0.75">
             {kinds.map((k) => (
               <Button
                 key={k}
-                className={k}
+                className={`${k} grid grid-cols-entry items-center gap-stack rounded-control p-inline text-left font-label focus-visible:bg-accent-soft active:bg-accent-soft`}
                 onClick={() => {
                   setMenu(false);
                   create(k);
@@ -768,7 +567,7 @@ function ChildJournal({
                   <EntryIcon kind={k} />
                 </span>
                 {entryContent[k].label}
-                <ChevronRight size={17} />
+                <ChevronRight className="text-muted" size={17} />
               </Button>
             ))}
           </div>

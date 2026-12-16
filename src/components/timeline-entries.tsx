@@ -102,7 +102,7 @@ export const TimelineEntries = memo(function TimelineEntries({
             at {startTime}, {date}
           </span>
         </Button>
-        <time className="event-time whitespace-nowrap tabular-nums" dateTime={start.toISOString()}>
+        <time className="event-time whitespace-nowrap" dateTime={start.toISOString()}>
           {startTime}
         </time>
         <div className="event-content col-start-2 -col-end-1 min-w-0">
