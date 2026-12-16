@@ -86,8 +86,7 @@ small,
 .event-open span,
 .event-content p,
 .sheet-intro,
-.event-time,
-.section-heading > span {
+.event-time {
   font-size: 13px;
   color: var(--muted);
 }
@@ -105,8 +104,7 @@ small,
 .text-button,
 .sync-status,
 .identity,
-.section-heading,
-.section-heading h2,
+.entries-heading,
 .summary-title,
 .sheet h2,
 .sleep-action,
@@ -119,7 +117,6 @@ small,
   gap: 8px;
 }
 .app-header,
-.section-heading,
 .summary-title,
 .primary,
 .notice,
@@ -140,8 +137,7 @@ small,
 .avatar,
 .event-icon,
 .quick-icon,
-.close,
-.entry-more {
+.close {
   display: inline-grid;
   place-items: center;
   flex-shrink: 0;
@@ -263,9 +259,6 @@ small,
   font-weight: 800;
   font-size: 14px;
   margin-top: 16px;
-}
-.section-heading {
-  margin: 22px 0 14px;
 }
 .snapshots,
 .add-list {
@@ -404,7 +397,8 @@ small,
   align-self: start;
   min-width: 0;
 }
-.timeline .section-heading {
+.entries-heading {
+  white-space: nowrap;
   margin: 0 0 6px;
 }
 .count,
@@ -417,6 +411,7 @@ small,
   color: var(--purple);
 }
 .event-row {
+  position: relative;
   display: flex;
   gap: 12px;
   padding: 17px 0;
@@ -443,10 +438,37 @@ small,
 }
 .event-open {
   display: grid;
+  font-size: 16px;
   text-align: left;
   gap: 5px;
   width: 100%;
-  min-height: 44px;
+  min-height: 24px;
+}
+.event-open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 10px;
+}
+.event-open:active:not(:disabled) {
+  transform: none;
+}
+.event-open:active::after {
+  background: color-mix(in srgb, var(--purple) 8%, transparent);
+}
+.event-open:focus-visible {
+  outline: none;
+}
+.event-open:focus-visible::after {
+  outline: 2px solid var(--purple);
+}
+.event-row :is(.tags, .error) button {
+  position: relative;
+  z-index: 1;
+}
+.entry-more {
+  color: var(--muted);
+  margin-top: 3px;
 }
 .event-content p,
 .tags:not(:empty) {
@@ -457,7 +479,6 @@ small,
   flex-wrap: wrap;
   gap: 6px;
 }
-.entry-more,
 .close {
   min-width: 44px;
   min-height: 44px;
@@ -950,9 +971,6 @@ summary {
   .sleep-action {
     margin-top: 12px;
   }
-  .section-heading {
-    margin: 18px 0 12px;
-  }
   .sleep-link {
     padding-inline: 18px;
     min-height: 44px;
@@ -1000,10 +1018,8 @@ summary {
     width: 58px;
     font-size: 11px;
   }
-  .entry-more {
-    margin-inline: -7px -10px;
-  }
-  .section-heading h2 {
+
+  .entries-heading {
     font-size: 19px;
   }
   .filter-grid {
@@ -1079,8 +1095,7 @@ summary {
   .metric small {
     font-size: 11px;
   }
-  .event-icon,
-  .count {
+  .event-icon {
     display: none;
   }
   .filter-grid {

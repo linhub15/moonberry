@@ -472,16 +472,6 @@ function ChildJournal({
           </Menu.Portal>
         </Menu.Root>
         <div className="header-actions">
-          <Button
-            className={`sync-status ${!online || journal.error ? "offline" : ""}`}
-            onClick={() => void journal.sync()}
-            disabled={journal.syncing}
-            aria-label={syncLabel}
-            title={syncLabel}
-          >
-            <SyncIcon size={19} className={confirmed ? "confirmed" : undefined} />
-            <span>{syncLabel}</span>
-          </Button>
           {canInstall && (
             <Button
               className="icon-button install-button"
@@ -492,6 +482,16 @@ function ChildJournal({
               <span>Install</span>
             </Button>
           )}
+          <Button
+            className={`sync-status ${!online || journal.error ? "offline" : ""}`}
+            onClick={() => void journal.sync()}
+            disabled={journal.syncing}
+            aria-label={syncLabel}
+            title={syncLabel}
+          >
+            <SyncIcon size={19} className={confirmed ? "confirmed" : undefined} />
+            <span>{syncLabel}</span>
+          </Button>
           <Button className="avatar" onClick={() => setSettings("menu")} aria-label="Settings">
             {author ? author[0].toUpperCase() : "?"}
           </Button>
@@ -573,7 +573,9 @@ function ChildJournal({
               </Button>
               <Button className="sleep-link" onClick={() => openTimeline("sleep")}>
                 <MoonStar size={17} />
-                {duration(last24.sleep)} sleep{last24.estimated ? " (est.)" : ""} in the last 24h
+                <span>
+                  <strong>{duration(last24.sleep)}</strong> sleep in the last 24h
+                </span>
                 <ChevronRight size={16} />
               </Button>
             </section>
@@ -759,11 +761,9 @@ function ChildJournal({
             )}
             {!extraFilters && ["weight", "food", "diaper", "sleep"].includes(kind) && guide}
             <section className="timeline">
-              <div className="section-heading">
-                <h2>
-                  Entries <span className="count">{filtered.length}</span>
-                </h2>
-              </div>
+              <h2 className="entries-heading">
+                Entries <span className="count">{filtered.length}</span>
+              </h2>
               {filtered.length === 0 ? (
                 <div className="empty">
                   <h3>No entries here yet</h3>
@@ -780,6 +780,25 @@ function ChildJournal({
                     e.kind === "food" || e.kind === "diaper" ? previousInterval(e, events) : null;
                   const delta = changes?.get(e.id);
                   const pending = journal.pending.find((p) => p.event.id === e.id);
+                  const summary = [
+                    e.kind === "sleep"
+                      ? s?.end != null
+                        ? `${duration(s.end - e.start)} · Woke ${time(s.end)}${s.estimated ? " · estimated" : ""}`
+                        : s?.incomplete
+                          ? "Wake-up unknown"
+                          : "Sleeping"
+                      : e.end !== null
+                        ? duration(e.end - e.start)
+                        : null,
+                    e.amount !== null &&
+                    (e.kind === "weight" ||
+                      (e.kind === "food" && !["nursing", "solids"].includes(e.foodType)))
+                      ? `${e.amount} ${e.unit}`
+                      : null,
+                    pending && "Pending",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ");
                   return (
                     <article className="event-row" key={e.id}>
                       <div className="event-time">
@@ -790,34 +809,19 @@ function ChildJournal({
                       <div className="event-content">
                         <Button className="event-open" onClick={() => setEditor({ ...e })}>
                           <strong>
+                            <span className="sr-only">Edit </span>
                             {e.title || labels[e.kind]}
                             {detail(e) && ` · ${detail(e)}`}
                           </strong>
-                          <span>
-                            {e.author} ·{" "}
-                            {e.kind === "sleep"
-                              ? s?.end !== null && s?.end !== undefined
-                                ? `${duration(s.end - e.start)} · Woke ${time(s.end)}${s.estimated ? " · estimated" : ""}`
-                                : s?.incomplete
-                                  ? "Wake-up unknown"
-                                  : "Sleeping"
-                              : e.end !== null
-                                ? duration(e.end - e.start)
-                                : "Logged"}
-                            {e.amount !== null &&
-                            (e.kind === "weight" ||
-                              (e.kind === "food" && !["nursing", "solids"].includes(e.foodType)))
-                              ? ` · ${e.amount} ${e.unit}`
-                              : ""}
-                            {pending ? " · pending" : ""}
+                          {summary && <span>{summary}</span>}
+                          <span className="sr-only">
+                            {" "}
+                            at {time(e.start)}, {local(e.start).format("MMM D")}
                           </span>
                         </Button>
                         {e.notes && <p>{e.notes}</p>}
                         {s?.estimated && (
-                          <p className="estimate">
-                            Wake-up estimated at {time(s.end!)} from {s.source?.author}'s feeding.
-                            Tap to adjust.
-                          </p>
+                          <p className="estimate">Wake-up estimated from feeding. Tap to adjust.</p>
                         )}
                         {interval !== null && (e.kind === "food" || e.kind === "diaper") && (
                           <p className="interval">
@@ -858,13 +862,7 @@ function ChildJournal({
                           </div>
                         )}
                       </div>
-                      <Button
-                        className="entry-more"
-                        onClick={() => setEditor({ ...e })}
-                        aria-label={`Edit ${labels[e.kind]} at ${time(e.start)}`}
-                      >
-                        <ChevronRight size={18} />
-                      </Button>
+                      <ChevronRight className="entry-more" aria-hidden="true" size={18} />
                     </article>
                   );
                 })
