@@ -4,11 +4,13 @@ import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
 
 import type { CareEvent } from "../../src/lib/events";
 
-async function openJournal(page: Page, sleep?: "awake" | "asleep", now = Date.now()) {
+async function openJournal(page: Page, scenario?: "awake" | "asleep" | "month", now = Date.now()) {
   const child = {
     id: "baby",
     name: "Mia",
-    birthdate: new Date(now - 3 * 86400000).toISOString().slice(0, 10),
+    birthdate: new Date(now - (scenario === "month" ? 35 : 3) * 86400000)
+      .toISOString()
+      .slice(0, 10),
     gender: null,
   };
   const user = { id: "caregiver", name: "Alex" };
@@ -46,8 +48,24 @@ async function openJournal(page: Page, sleep?: "awake" | "asleep", now = Date.no
   if (!latest || !oldest) throw new Error("Expected sample entries");
   oldest.notes = "";
   oldest.title = "Changed after a long walk around the neighbourhood";
-  if (sleep) {
-    const awake = sleep === "awake";
+  if (scenario === "month") {
+    for (const hours of [36, 240]) {
+      const event = diaper(hours * 60);
+      events.push(
+        event,
+        {
+          ...diaper(hours * 60),
+          kind: "food",
+          diaperType: "",
+          foodType: "formula",
+          amount: 120,
+          unit: "mL",
+        },
+        { ...diaper(hours * 60 + 60), kind: "sleep", diaperType: "", end: event.start },
+      );
+    }
+  } else if (scenario) {
+    const awake = scenario === "awake";
     events.push(
       {
         ...diaper(149),
@@ -175,7 +193,7 @@ test("a caregiver update appears in the open filtered Timeline and the row opens
 test("long forms keep Close and Save visible while the body scrolls", async ({ page }) => {
   const journal = await openJournal(page);
   await page.getByRole("button", { name: "Add entry", exact: true }).tap();
-  await page.getByRole("dialog").getByRole("button", { name: "Milk & food" }).tap();
+  await page.getByRole("dialog").getByRole("button", { name: "Food" }).tap();
   const sheet = page.getByRole("dialog");
   await sheet.getByText("Notes, title & tags").tap();
   const close = sheet.getByRole("button", { name: "Close" });
@@ -462,5 +480,45 @@ test("Timeline groups entries across midnight and pins the current day", async (
     .evaluate((row) => row.scrollIntoView());
   await expect(days.first()).not.toBeInViewport();
   await expect.poll(() => days.last().evaluate((day) => day.getBoundingClientRect().top)).toBe(0);
+  journal.verify();
+});
+
+test("Home totals follow the selected timeframe without changing the 12h comparison or weight", async ({
+  page,
+}, testInfo) => {
+  const journal = await openJournal(page, "month");
+  const selector = page.getByRole("group", { name: "Summary timeframe" });
+  const weight = await page.locator(".snapshot.weight").innerText();
+  await expect(selector.getByRole("button", { pressed: true })).toHaveText("24H");
+  for (const [label, count, milk, sleep] of [
+    ["1W", 19, "120 mL", "1h 0m"],
+    ["1M", 20, "240 mL", "2h 0m"],
+    ["24H", 18, "No volume", "0m"],
+  ] as const) {
+    await selector.getByRole("button", { name: label }).tap();
+    await expect(selector.getByRole("button", { pressed: true })).toHaveText(label);
+    await expect(page.locator(".snapshot.sleep .metric")).toContainText(sleep);
+    await expect(page.locator(".snapshot.food .metric")).toContainText(milk);
+    await expect(page.locator(".snapshot.diaper .metric > span")).toHaveText(
+      `${count} pee · 0 poo`,
+    );
+    await expect(page.locator(".snapshot.diaper small")).toHaveText("12h · 18 pee · 0 poo");
+    await expect(page.locator(".snapshot.weight")).toHaveText(weight, { useInnerText: true });
+    if (count === 20)
+      await page.screenshot({ path: testInfo.outputPath("month.png"), animations: "disabled" });
+  }
+  journal.verify();
+});
+
+test("Food trends use the editor's feeding labels", async ({ page }) => {
+  const journal = await openJournal(page, "awake");
+  await page.getByRole("button", { name: "Add entry", exact: true }).tap();
+  await page.getByRole("dialog").getByRole("button", { name: "Food" }).tap();
+  const choices = page.getByRole("group", { name: "Feeding type" });
+  const breast = await choices.getByRole("button", { name: "Breast milk" }).innerText();
+  const formula = await choices.getByRole("button", { name: "Formula" }).innerText();
+  await page.getByRole("button", { name: "Close" }).tap();
+  await page.locator(".snapshot.food").tap();
+  await expect(page.locator(".trend")).toContainText(`${breast} 90 mL · ${formula} 0 mL`);
   journal.verify();
 });

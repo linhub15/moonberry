@@ -3,9 +3,9 @@ import { Input } from "@base-ui/react/input";
 import { useState, type SubmitEvent } from "react";
 
 import { birthTag } from "#/lib/age-guide";
-import { entryContent } from "#/lib/entry-content";
-import { diaperTypes, feedTypes, type CareEvent } from "#/lib/events";
+import type { CareEvent } from "#/lib/events";
 import { formText } from "#/lib/form-text";
+import { diaperTypes, editorLabels, entryContent, feedTypes } from "#/lib/labels";
 import { instant, journalClock } from "#/lib/time";
 
 import { Dropdown, Sheet, dropdownOptions } from "./controls";
@@ -91,7 +91,7 @@ export function EntryEditor({
             </p>
           )}
           <Button type="submit" form="journal-entry" className="primary" disabled={busy || saving}>
-            {busy ? "Saving…" : saving ? "Syncing…" : "Save entry"}
+            {busy ? editorLabels.saving : saving ? editorLabels.syncing : editorLabels.save}
           </Button>
         </>
       }
@@ -100,7 +100,8 @@ export function EntryEditor({
           <span className={`quick-icon ${event.kind}`}>
             <EntryIcon kind={event.kind} />
           </span>
-          {event.revision ? "Edit" : "Log"} {entryContent[event.kind].label.toLowerCase()}
+          {event.revision ? editorLabels.edit : editorLabels.log}{" "}
+          {entryContent[event.kind].label.toLowerCase()}
         </>
       }
     >
@@ -109,7 +110,7 @@ export function EntryEditor({
       </p>
       <form id="journal-entry" className="entry-form" onSubmit={(event) => void submit(event)}>
         <label>
-          {event.kind === "sleep" ? "Fell asleep at" : "Happened at"}
+          {event.kind === "sleep" ? editorLabels.startSleep : editorLabels.start}
           <Input
             type="datetime-local"
             name="start"
@@ -120,7 +121,7 @@ export function EntryEditor({
         </label>
         {event.kind === "food" && (
           <>
-            <div className="choices" role="group" aria-label="Feeding type">
+            <div className="choices" role="group" aria-label={editorLabels.feedingType}>
               {Object.entries(feedTypes)
                 .filter(([id]) => id !== "bottle" || event.foodType === "bottle")
                 .map(([id, name]) => (
@@ -139,13 +140,13 @@ export function EntryEditor({
             )}
             {draft.foodType === "nursing" && (
               <label>
-                Side
+                {editorLabels.side}
                 <Dropdown
-                  label="Side"
+                  label={editorLabels.side}
                   value={draft.side}
                   change={(v) => change("side", v)}
                   items={[
-                    { value: "", label: "Not recorded" },
+                    { value: "", label: editorLabels.notRecorded },
                     ...dropdownOptions(["Left", "Right", "Both"]),
                   ]}
                 />
@@ -157,7 +158,7 @@ export function EntryEditor({
                 checked={draft.fedAsleep}
                 onChange={(e) => change("fedAsleep", e.target.checked)}
               />
-              Fed while asleep
+              {editorLabels.fedAsleep}
             </label>
           </>
         )}
@@ -178,13 +179,13 @@ export function EntryEditor({
                     )
                   }
                 />
-                Use as birth weight
+                {editorLabels.birthWeight}
               </label>
             )}
           </>
         )}
         {event.kind === "diaper" && (
-          <div className="choices" role="group" aria-label="Diaper type">
+          <div className="choices" role="group" aria-label={editorLabels.diaperType}>
             {Object.entries(diaperTypes).map(([id, name]) => (
               <Button
                 type="button"
@@ -209,11 +210,11 @@ export function EntryEditor({
                     change("end", Math.max(draft.start, inferredEnd ?? Date.now()));
                 }}
               />
-              {event.kind === "sleep" ? "Include wake-up time" : "Record an end time"}
+              {event.kind === "sleep" ? editorLabels.includeWake : editorLabels.includeEnd}
             </label>
             {ended && (
               <label>
-                {event.kind === "sleep" ? "Woke up at" : "Ended at"}
+                {event.kind === "sleep" ? editorLabels.endSleep : editorLabels.end}
                 <Input
                   type="datetime-local"
                   name="end"
@@ -240,11 +241,11 @@ export function EntryEditor({
             !!event.tags.length
           }
         >
-          <summary>Notes, title & tags</summary>
+          <summary>{editorLabels.details}</summary>
           <label>
             {event.kind === "food" && draft.foodType === "solids"
-              ? "Food or meal"
-              : "Title / activity"}
+              ? editorLabels.meal
+              : editorLabels.title}
             <Input
               maxLength={120}
               value={draft.title}
@@ -255,7 +256,7 @@ export function EntryEditor({
             />
           </label>
           <label>
-            Notes
+            {editorLabels.notes}
             <textarea
               rows={3}
               maxLength={5000}
@@ -265,7 +266,7 @@ export function EntryEditor({
             />
           </label>
           <label>
-            Tags
+            {editorLabels.tags}
             <Input
               list="tag-list"
               value={draft.tags.join(", ")}
@@ -282,7 +283,7 @@ export function EntryEditor({
         </details>
         {event.revision > 0 && (
           <details>
-            <summary>Entry history</summary>
+            <summary>{editorLabels.history}</summary>
             <p className="small">
               Originally logged by {event.author} at{" "}
               {local(event.createdAt).format("MMM D, YYYY h:mm A")}. Last edited by {event.editedBy}
@@ -311,7 +312,7 @@ export function EntryEditor({
                 .finally(() => setBusy(false));
             }}
           >
-            Delete entry
+            {editorLabels.delete}
           </Button>
         )}
       </form>
@@ -330,7 +331,7 @@ function Measurement({
   return (
     <div className="grid grid-cols-2 gap-stack">
       <label>
-        {weight ? "Weight" : "Milk amount"}
+        {weight ? entryContent.weight.label : editorLabels.milkAmount}
         <Input
           type="number"
           inputMode={draft.unit === "g" ? "numeric" : "decimal"}
@@ -342,9 +343,9 @@ function Measurement({
         />
       </label>
       <label>
-        Unit
+        {editorLabels.unit}
         <Dropdown
-          label="Unit"
+          label={editorLabels.unit}
           value={draft.unit}
           change={(v) => change("unit", v)}
           items={dropdownOptions(weight ? ["kg", "g"] : ["mL", "fl oz"])}

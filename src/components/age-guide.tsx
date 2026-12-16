@@ -3,6 +3,7 @@ import { BookOpen } from "lucide-react";
 import { useState } from "react";
 
 import { firstWeek, sources, type ageGuide } from "#/lib/age-guide";
+import { diaperTypes, feedTypes, homeLabels, trendLabels } from "#/lib/labels";
 
 import { Sheet } from "./controls";
 
@@ -26,7 +27,7 @@ export function AgeGuide({
   return (
     <>
       <Button className="guide-link" onClick={() => (age ? setOpen(true) : edit())}>
-        <BookOpen size={18} /> Age guide
+        <BookOpen size={18} /> {homeLabels.ageGuide}
         <span className={reviews.length ? "guide-review" : ""}>
           {!age
             ? "Set birthdate"
@@ -36,11 +37,11 @@ export function AgeGuide({
         </span>
       </Button>
       {open && (
-        <Sheet title={"Age guide · " + age} close={() => setOpen(false)} dismissible>
+        <Sheet title={homeLabels.ageGuide + " · " + age} close={() => setOpen(false)} dismissible>
           <p>
-            {partial ? "Since birth · Partial day" : "Last 24h"}. Missing entries can change these
-            comparisons. General guidance for full-term babies. Follow your care team’s plan,
-            especially after premature birth.
+            {partial ? `${homeLabels.sinceBirth} · Partial day` : trendLabels.lastDay}. Missing
+            entries can change these comparisons. General guidance for full-term babies. Follow your
+            care team’s plan, especially after premature birth.
           </p>
           <div className="guide">
             {[...reviews, ...topics.filter((t) => !t.review)].map((t) => (
@@ -54,16 +55,16 @@ export function AgeGuide({
                     <thead>
                       <tr>
                         <th>Day</th>
-                        <th>Pee</th>
+                        <th>{diaperTypes.wet}</th>
                         <th>
-                          Poo
+                          {diaperTypes.dirty}
                           <br />
-                          Breast milk
+                          {feedTypes.breast}
                         </th>
                         <th>
-                          Poo
+                          {diaperTypes.dirty}
                           <br />
-                          Formula
+                          {feedTypes.formula}
                         </th>
                       </tr>
                     </thead>

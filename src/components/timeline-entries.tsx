@@ -1,9 +1,9 @@
 import { Button } from "@base-ui/react/button";
 import { memo, useMemo } from "react";
 
-import { entryContent } from "#/lib/entry-content";
 import { detail, duration, previousIntervals, type CareEvent, type SleepView } from "#/lib/events";
 import { feedChanges } from "#/lib/insights";
+import { bottleLabel, entryContent, editorLabels, timelineLabels } from "#/lib/labels";
 import type { Pending } from "#/lib/local-store";
 import { journalClock, localDay } from "#/lib/time";
 
@@ -56,7 +56,7 @@ export const TimelineEntries = memo(function TimelineEntries({
     const start = local(e.start);
     const startTime = start.format("h:mm A");
     const date = start.format("MMM D");
-    const type = e.foodType === "bottle" && e.kind === "food" ? "Bottle" : detail(e);
+    const type = e.foodType === "bottle" && e.kind === "food" ? bottleLabel : detail(e);
     const title = e.title || (e.kind === "food" && type) || entryContent[e.kind].label;
     const heading = [
       title,
@@ -79,7 +79,7 @@ export const TimelineEntries = memo(function TimelineEntries({
       .join(" · ");
     const summary = [
       s?.end != null && `Woke ${time(s.end)}${s.estimated ? " · estimated" : ""}`,
-      pending && "Pending",
+      pending && timelineLabels.pending,
     ]
       .filter(Boolean)
       .join(" · ");
@@ -94,7 +94,7 @@ export const TimelineEntries = memo(function TimelineEntries({
           aria-describedby={summary ? `summary-${e.id}` : undefined}
         >
           <strong className="block">
-            <span className="sr-only">Edit </span>
+            <span className="sr-only">{editorLabels.edit} </span>
             {heading}
           </strong>
           <span className="sr-only">
@@ -151,18 +151,15 @@ export const TimelineEntries = memo(function TimelineEntries({
 
   return Array.from(days, ([day, rows]) => {
     const date = localDay(day, zone);
-    const label =
-      day === today
-        ? "[Today] · MMM D"
-        : day === yesterday
-          ? "[Yesterday] · MMM D"
-          : day.slice(0, 4) === today.slice(0, 4)
-            ? "dddd · MMM D"
-            : "MMM D, YYYY";
+    const relative =
+      day === today ? timelineLabels.today : day === yesterday ? timelineLabels.yesterday : null;
+    const label = relative
+      ? `${relative} · ${date.format("MMM D")}`
+      : date.format(day.slice(0, 4) === today.slice(0, 4) ? "dddd · MMM D" : "MMM D, YYYY");
     return (
       <section key={day}>
         <h2 className="day-heading">
-          <time dateTime={day}>{date.format(label)}</time>
+          <time dateTime={day}>{label}</time>
         </h2>
         {rows.map(renderEntry)}
       </section>

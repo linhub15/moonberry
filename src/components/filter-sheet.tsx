@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 
 import { emptyFilters, type TimelineFilters } from "#/hooks/use-timeline";
 import type { CareEvent } from "#/lib/events";
+import { timelineLabels, editorLabels } from "#/lib/labels";
 
 import { Dropdown, Sheet, dropdownOptions } from "./controls";
 
@@ -33,13 +34,13 @@ export function FilterSheet({
   const count = entries.length;
   return (
     <Sheet
-      title="Filters"
+      title={timelineLabels.filters}
       close={close}
       dismissible
       footer={
         <div className="filter-footer">
           <Button className="text-button" onClick={() => setDraft(emptyFilters)}>
-            Reset
+            {timelineLabels.reset}
           </Button>
           <Button className="primary" type="submit" form="timeline-filters">
             Show {count} {count === 1 ? "entry" : "entries"}
@@ -60,24 +61,24 @@ export function FilterSheet({
           </span>
           <Input
             type="search"
-            aria-label="Search entries"
-            placeholder="Search entries…"
+            aria-label={timelineLabels.search}
+            placeholder={timelineLabels.search + "…"}
             value={draft.query}
             onChange={(e) => update({ query: e.target.value })}
           />
         </label>
         <label>
-          Logged by
+          {timelineLabels.loggedBy}
           <Dropdown
-            label="Logged by"
+            label={timelineLabels.loggedBy}
             value={draft.by}
             change={(by) => update({ by })}
-            items={[{ value: "", label: "Everyone" }, ...dropdownOptions(authors)]}
+            items={[{ value: "", label: timelineLabels.everyone }, ...dropdownOptions(authors)]}
           />
         </label>
         <div className="filter-grid">
           <label>
-            From
+            {timelineLabels.from}
             <Input
               type="date"
               min={birthdate ?? undefined}
@@ -87,7 +88,7 @@ export function FilterSheet({
             />
           </label>
           <label>
-            Through
+            {timelineLabels.through}
             <Input
               type="date"
               min={draft.from || birthdate || undefined}
@@ -97,7 +98,7 @@ export function FilterSheet({
           </label>
         </div>
         <label>
-          Tags
+          {editorLabels.tags}
           <Input
             placeholder="fussy, spit-up"
             value={draft.tag}
@@ -115,21 +116,21 @@ export function FilterSheet({
         </label>
         {includeSleep && (
           <label>
-            Sleep details
+            {timelineLabels.sleepDetails}
             <Dropdown
-              label="Sleep details"
+              label={timelineLabels.sleepDetails}
               value={draft.sleepFilter}
               change={(sleepFilter) => update({ sleepFilter })}
               items={[
-                { value: "", label: "All entries" },
-                { value: "estimated", label: "Estimated wake-ups" },
-                { value: "incomplete", label: "Unknown wake-ups" },
+                { value: "", label: timelineLabels.allEntries },
+                { value: "estimated", label: timelineLabels.estimated },
+                { value: "incomplete", label: timelineLabels.incomplete },
               ]}
             />
           </label>
         )}
         <Button type="button" className="text-button" onClick={() => download(draft, entries)}>
-          Export CSV ↓
+          {timelineLabels.exportCsv} ↓
         </Button>
       </form>
     </Sheet>

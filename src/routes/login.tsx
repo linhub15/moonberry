@@ -6,6 +6,8 @@ import { useState, useSyncExternalStore, type SubmitEvent } from "react";
 import { authClient } from "#/lib/auth_client";
 import { familyAction } from "#/lib/family-client";
 import { formText } from "#/lib/form-text";
+import { loginLabels } from "#/lib/labels";
+
 export const Route = createFileRoute("/login")({ component: Login });
 function Login() {
   const router = useRouter();
@@ -88,11 +90,11 @@ function Login() {
         <span className="eyebrow">A LITTLE LESS TO REMEMBER</span>
         <h1>
           {reset
-            ? "Choose a password"
+            ? loginLabels.choosePassword
             : requesting
-              ? "Set your password"
+              ? loginLabels.setPassword
               : joining
-                ? "Join your household"
+                ? loginLabels.join
                 : "Care, together."}
         </h1>
         <p>
@@ -106,13 +108,17 @@ function Login() {
         >
           {joining && (
             <label>
-              Invited email
+              {loginLabels.invitedEmail}
               <Input name="email" type="email" autoComplete="email" required />
             </label>
           )}
           {!reset && (
             <label>
-              {requesting ? "Email" : joining ? "Username" : "Email or username"}
+              {requesting
+                ? loginLabels.email
+                : joining
+                  ? loginLabels.username
+                  : loginLabels.identifier}
               <Input
                 name="username"
                 type={requesting ? "email" : "text"}
@@ -126,7 +132,7 @@ function Login() {
           )}
           {!requesting && (
             <label>
-              {reset ? "New password" : "Password"}
+              {reset ? loginLabels.newPassword : loginLabels.password}
               <Input
                 name="password"
                 type="password"
@@ -145,14 +151,14 @@ function Login() {
           )}
           <Button type="submit" className="primary" disabled={busy}>
             {busy
-              ? "Please wait…"
+              ? loginLabels.wait
               : requesting
-                ? "Email me a link"
+                ? loginLabels.sendLink
                 : reset
-                  ? "Save password"
+                  ? loginLabels.savePassword
                   : joining
-                    ? "Create account"
-                    : "Sign in"}
+                    ? loginLabels.create
+                    : loginLabels.signIn}
           </Button>
         </form>
         {!joining && (
@@ -166,7 +172,7 @@ function Login() {
               clearToken();
             }}
           >
-            {requesting ? "Back to sign in" : "Set or reset password"}
+            {requesting ? loginLabels.back : loginLabels.reset}
           </Button>
         )}
         <p className="small">

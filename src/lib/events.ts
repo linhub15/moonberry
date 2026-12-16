@@ -1,23 +1,14 @@
-import { entryContent, kinds, type Kind } from "./entry-content";
+import { diaperTypes, entryContent, feedTypes, kinds, type Kind } from "./labels";
 
 export { kinds, type Kind };
 
-export const feedTypes: Record<string, string> = {
-  breast: "Breast milk",
-  formula: "Formula",
-  nursing: "Nursing",
-  solids: "Solids",
-  bottle: "Bottle (unspecified)",
-};
-export const diaperTypes: Record<string, string> = {
-  wet: "Pee",
-  dirty: "Poo",
-  mixed: "Pee + poo",
-  dry: "Dry",
-};
+function typeLabel(labels: Readonly<Record<string, string>>, key: string) {
+  return Object.hasOwn(labels, key) ? (labels[key] ?? key) : key;
+}
+
 export function detail(e: CareEvent) {
-  if (e.kind === "food") return feedTypes[e.foodType] ?? e.foodType;
-  if (e.kind === "diaper") return diaperTypes[e.diaperType] ?? e.diaperType;
+  if (e.kind === "food") return typeLabel(feedTypes, e.foodType);
+  if (e.kind === "diaper") return typeLabel(diaperTypes, e.diaperType);
   return "";
 }
 export function measuredMilk(e: CareEvent) {

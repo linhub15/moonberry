@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import { ageGuide } from "#/lib/age-guide";
 import { babyAge } from "#/lib/child";
 import { sleepViews, type CareEvent } from "#/lib/events";
-import { insights } from "#/lib/insights";
+import { insights, type SnapshotDays } from "#/lib/insights";
 import { localDate } from "#/lib/time";
 
 export function useJournalHistory(history: CareEvent[], birth: number) {
@@ -34,11 +34,12 @@ export function useJournalSummary(
   birth: number,
   birthdate: string | null,
   zone: string,
+  days: SnapshotDays,
 ) {
   return useMemo(() => {
-    const stats = insights(events, now, birth);
+    const stats = insights(events, now, birth, days);
     const topics = ageGuide(birthdate, zone, events, stats.last24);
     const age = babyAge(birthdate, localDate(now, zone).format("YYYY-MM-DD"));
     return { stats, topics, age };
-  }, [birth, birthdate, events, now, zone]);
+  }, [birth, birthdate, days, events, now, zone]);
 }

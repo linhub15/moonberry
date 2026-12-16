@@ -1,4 +1,5 @@
 import { weightGrams, type CareEvent } from "#/lib/events";
+import { entryContent } from "#/lib/labels";
 import { localDate } from "#/lib/time";
 
 export function WeightTrend({ entries, zone }: { entries: CareEvent[]; zone: string }) {
@@ -17,7 +18,7 @@ export function WeightTrend({ entries, zone }: { entries: CareEvent[]; zone: str
   const date = (e: CareEvent) => localDate(e.start, zone).format("MMM D, YYYY");
   return (
     <section className="trend">
-      <h2>Weight over time</h2>
+      <h2>{entryContent.weight.label} over time</h2>
       <strong>{weightGrams(last) / 1000} kg</strong> · {date(last)}
       {entries.length === 1 ? (
         <p>Add another weight to see the change.</p>
@@ -29,7 +30,7 @@ export function WeightTrend({ entries, zone }: { entries: CareEvent[]; zone: str
           </p>
           <svg
             role="img"
-            aria-label={`Weight from ${values[0]} to ${values.at(-1)} grams, range ${min} to ${max} grams`}
+            aria-label={`${entryContent.weight.label} from ${values[0]} to ${values.at(-1)} grams, range ${min} to ${max} grams`}
             viewBox="0 0 600 130"
           >
             <polyline

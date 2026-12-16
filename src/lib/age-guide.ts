@@ -1,6 +1,7 @@
 import { ageUnits } from "./child";
 import { duration, weightGrams, type CareEvent } from "./events";
 import type { insights } from "./insights";
+import { diaperCounts, entryContent, trendLabels } from "./labels";
 import { localDate } from "./time";
 
 const feeding = "https://www.healthyparentshealthychildren.ca/im-a-parent/feeding-your-baby/";
@@ -95,7 +96,7 @@ export function ageGuide(
     const lowVolume = average !== null && range && average < range.low;
     topics.push({
       kind: "food",
-      title: "Milk feeds",
+      title: trendLabels.milkFeeds,
       logged: `${count} logged` + (average === null ? "" : ` · ${Math.round(average)} mL/feed`),
       facts:
         (days < 7
@@ -121,8 +122,8 @@ export function ageGuide(
     if (lowPoo) checks.push("dirty");
     topics.push({
       kind: "diaper",
-      title: "Diapers",
-      logged: `${w.pee} pee · ${w.poo} poo`,
+      title: trendLabels.diapers,
+      logged: diaperCounts(w),
       firstWeek: early,
       facts: early
         ? "Count each day from the birth hour. The log rolls over 24 hours, so it may span two rows. From day 4, look for heavy wet diapers."
@@ -173,7 +174,7 @@ export function ageGuide(
         "Weight fell since the previous entry. Check the measurements and discuss any loss with your care team.";
     topics.push({
       kind: "weight",
-      title: "Growth",
+      title: trendLabels.growth,
       logged,
       review,
       facts:
@@ -191,7 +192,7 @@ export function ageGuide(
   const uncertain = w.incomplete || w.estimated;
   topics.push({
     kind: "sleep",
-    title: "Sleep",
+    title: entryContent.sleep.label,
     logged:
       duration(w.sleep) +
       (uncertain

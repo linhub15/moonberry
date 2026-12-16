@@ -29,7 +29,6 @@ import { useJournalHistory, useJournalSummary } from "#/hooks/use-journal-histor
 import { useOnline } from "#/hooks/use-online";
 import { useTimeline, emptyFilters, type TimelineFilters } from "#/hooks/use-timeline";
 import { authClient } from "#/lib/auth_client";
-import { entryContent, kinds } from "#/lib/entry-content";
 import {
   type CareEvent,
   type Kind,
@@ -39,6 +38,17 @@ import {
   validateDraft,
   overlappingSleep,
 } from "#/lib/events";
+import {
+  entryContent,
+  kinds,
+  navigation,
+  diaperCounts,
+  loginLabels,
+  settingsTitles,
+  timelineLabels,
+  snapshotWindows,
+  homeLabels,
+} from "#/lib/labels";
 import { watchHousehold } from "#/lib/live-client";
 import { journalClock, localDay, namedZone } from "#/lib/time";
 declare module "@tanstack/react-router" {
@@ -153,7 +163,7 @@ function Journal() {
         <h1>A little less to remember.</h1>
         <p>Keep a journal for each child. Other households can’t see your entries.</p>
         <Link className="primary" to="/login" replace>
-          Sign in to Moonberry <ChevronRight size={18} />
+          {loginLabels.signIn} to Moonberry <ChevronRight size={18} />
         </Link>
       </main>
     );
@@ -264,8 +274,16 @@ function ChildJournal({
   const latestWake = latestSleep?.end ?? null;
   const gain =
     lastWeight && priorWeight ? weightGrams(lastWeight) - weightGrams(priorWeight) : null;
-  const { stats, topics, age } = useJournalSummary(events, now, birth, child.birthdate, zone);
-  const { last12, last24 } = stats;
+  const [timeframe, setTimeframe] = useState<(typeof snapshotWindows)[number]>(snapshotWindows[0]);
+  const { stats, topics, age } = useJournalSummary(
+    events,
+    now,
+    birth,
+    child.birthdate,
+    zone,
+    timeframe.days,
+  );
+  const { last12, last24, snapshot } = stats;
   const guide = (
     <AgeGuide
       age={age}
@@ -399,7 +417,7 @@ function ChildJournal({
           </Menu.Trigger>
           <Menu.Portal>
             <Menu.Positioner className="options child-menu" align="start" sideOffset={6}>
-              <Menu.Popup aria-label="Choose a child">
+              <Menu.Popup aria-label={navigation.chooseChild}>
                 <Menu.RadioGroup value={child.id} onValueChange={select}>
                   {member.children.map((c) => (
                     <Menu.RadioItem key={c.id} value={c.id}>
@@ -413,7 +431,7 @@ function ChildJournal({
                 <Menu.Separator />
                 <Menu.Item onClick={() => setSettings("add")}>
                   <Plus size={18} />
-                  Add a child
+                  {settingsTitles.add}
                 </Menu.Item>
               </Menu.Popup>
             </Menu.Positioner>
@@ -424,19 +442,23 @@ function ChildJournal({
             <Button
               className="install-button"
               onClick={() => setInstall(true)}
-              aria-label="Install app"
+              aria-label={navigation.installApp}
             >
               <Download size={18} />
-              <span>Install</span>
+              <span>{navigation.install}</span>
             </Button>
           )}
-          <Button className="avatar" onClick={() => setSettings("menu")} aria-label="Settings">
+          <Button
+            className="avatar"
+            onClick={() => setSettings("menu")}
+            aria-label={settingsTitles.menu}
+          >
             {author ? author.charAt(0).toUpperCase() : "?"}
           </Button>
         </div>
       </header>
       <main>
-        <h1 className="sr-only">{timeline ? "Timeline" : child.name + "’s journal"}</h1>
+        <h1 className="sr-only">{timeline ? navigation.timeline : child.name + "’s journal"}</h1>
         <div className="sr-only" role="status">
           {confirmation}
         </div>
@@ -465,7 +487,7 @@ function ChildJournal({
           notice && (
             <div className="notice" role="status">
               <span>{notice}</span>
-              <Button onClick={() => setNotice("")} aria-label="Dismiss message">
+              <Button onClick={() => setNotice("")} aria-label={navigation.dismiss}>
                 ×
               </Button>
             </div>
@@ -517,10 +539,27 @@ function ChildJournal({
                   else create("sleep");
                 }}
               >
-                {active ? "Woke up" : "Fell asleep"}
+                {active ? homeLabels.wokeUp : homeLabels.fellAsleep}
                 {active ? <Sun size={17} /> : <EntryIcon kind="sleep" size={17} />}
               </Button>
             </section>
+            <div className="snapshot-window">
+              <h2 className="text-meta font-control">
+                {snapshot.partial ? homeLabels.sinceBirth : timeframe.description}
+              </h2>
+              <div className="grid grid-cols-3" role="group" aria-label={homeLabels.timeframe}>
+                {snapshotWindows.map((option) => (
+                  <Button
+                    key={option.days}
+                    aria-pressed={timeframe.days === option.days}
+                    title={option.description}
+                    onClick={() => setTimeframe(option)}
+                  >
+                    <span>{option.label}</span>
+                  </Button>
+                ))}
+              </div>
+            </div>
             <div className="snapshots">
               <Button className="snapshot sleep" onClick={() => openTimeline("sleep")}>
                 <span className="quick-icon">
@@ -529,14 +568,12 @@ function ChildJournal({
                 <span>
                   <strong>{entryContent.sleep.label}</strong>
                   <span>
-                    {last24.wakes} {last24.wakes === 1 ? "wake-up" : "wake-ups"}
+                    {snapshot.wakes} {snapshot.wakes === 1 ? "wake-up" : "wake-ups"}
                   </span>
                 </span>
                 <span className="metric">
-                  <span>
-                    <span className="window-label">24h</span> {duration(last24.sleep)}
-                  </span>
-                  {last24.longest > 0 && <small>Longest {duration(last24.longest)}</small>}
+                  <span>{duration(snapshot.sleep)}</span>
+                  {snapshot.longest > 0 && <small>Longest {duration(snapshot.longest)}</small>}
                 </span>
               </Button>
               <Button className="snapshot food" onClick={() => openTimeline("food")}>
@@ -545,16 +582,17 @@ function ChildJournal({
                 </span>
                 <span>
                   <strong>{entryContent.food.label}</strong>
-                  <span>{lastFood ? lastLogged(now - lastFood.start) : "None logged"}</span>
+                  <span>{lastFood ? lastLogged(now - lastFood.start) : homeLabels.noneLogged}</span>
                 </span>
                 <span className="metric">
                   <span>
-                    <span className="window-label">24h</span>{" "}
-                    {last24.milkPerHour === null ? "No volume" : last24.milk + " mL"}
+                    {snapshot.milkPerHour === null ? homeLabels.noVolume : snapshot.milk + " mL"}
                   </span>
                   <small>
-                    {last24.feeds} {last24.feeds === 1 ? "feed" : "feeds"}
-                    {last24.milkPerHour !== null && " · " + last24.milkPerHour.toFixed(1) + " mL/h"}
+                    {snapshot.feeds} {snapshot.feeds === 1 ? "feed" : "feeds"}
+                    {!snapshot.partial &&
+                      snapshot.milkPerHour !== null &&
+                      " · " + snapshot.milkPerHour.toFixed(1) + " mL/h"}
                   </small>
                 </span>
               </Button>
@@ -564,49 +602,48 @@ function ChildJournal({
                 </span>
                 <span>
                   <strong>{entryContent.diaper.label}</strong>
-                  <span>{lastDiaper ? lastLogged(now - lastDiaper.start) : "None logged"}</span>
+                  <span>
+                    {lastDiaper ? lastLogged(now - lastDiaper.start) : homeLabels.noneLogged}
+                  </span>
                 </span>
                 <span className="metric">
-                  <span>
-                    <span className="window-label">24h</span> {last24.pee} pee · {last24.poo} poo
-                  </span>
-                  <small>
-                    <span className="window-label">12h</span> {last12.pee} pee · {last12.poo} poo
-                  </small>
+                  <span>{diaperCounts(snapshot)}</span>
+                  <small>12h · {diaperCounts(last12)}</small>
                 </span>
-              </Button>
-              <Button className="snapshot weight" onClick={() => openTimeline("weight")}>
-                <span className="quick-icon">
-                  <EntryIcon kind="weight" />
-                </span>
-                <span>
-                  <strong>{entryContent.weight.label}</strong>
-                  <span>
-                    {lastWeight ? local(lastWeight.start).format("MMM D") : "No measurements"}
-                  </span>
-                </span>
-                {lastWeight ? (
-                  <span className="metric">
-                    {weightGrams(lastWeight) / 1000} kg
-                    {gain !== null && priorWeight && (
-                      <small>
-                        {gain > 0 ? "+" : ""}
-                        {gain} g since {local(priorWeight.start).format("MMM D")}
-                      </small>
-                    )}
-                  </span>
-                ) : (
-                  <span />
-                )}
               </Button>
             </div>
+            <h2 className="measurement-label">{homeLabels.measurement}</h2>
+            <Button className="snapshot weight" onClick={() => openTimeline("weight")}>
+              <span className="quick-icon">
+                <EntryIcon kind="weight" />
+              </span>
+              <span>
+                <strong>{entryContent.weight.label}</strong>
+                <span>
+                  {lastWeight ? local(lastWeight.start).format("MMM D") : homeLabels.noMeasurements}
+                </span>
+              </span>
+              {lastWeight ? (
+                <span className="metric">
+                  {weightGrams(lastWeight) / 1000} kg
+                  {gain !== null && priorWeight && (
+                    <small>
+                      {gain > 0 ? "+" : ""}
+                      {gain} g since {local(priorWeight.start).format("MMM D")}
+                    </small>
+                  )}
+                </span>
+              ) : (
+                <span />
+              )}
+            </Button>
             {guide}
           </div>
         ) : (
           <div className="timeline-view">
             <div className="timeline-controls flex items-center gap-stack">
               <Dropdown
-                label="Category"
+                label={timelineLabels.category}
                 value={kind}
                 change={(v) => {
                   setLimit(30);
@@ -620,14 +657,14 @@ function ChildJournal({
                 aria-expanded={showFilters}
                 aria-haspopup="dialog"
                 onClick={() => setShowFilters(true)}
-                aria-label="Search, filters and export"
+                aria-label={timelineLabels.filterMenu}
               >
                 <SlidersHorizontal size={17} />
-                {extraFilters ? "Filtered" : "Filters"}
+                {extraFilters ? timelineLabels.filtered : timelineLabels.filters}
               </Button>
               {extraFilters && (
                 <Button className="text-button" onClick={resetFilters}>
-                  Clear
+                  {timelineLabels.clear}
                 </Button>
               )}
             </div>
@@ -657,7 +694,7 @@ function ChildJournal({
             <section className="timeline min-w-0 self-start">
               {filtered.length === 0 ? (
                 <div className="empty">
-                  <h2>No entries here yet</h2>
+                  <h2>{timelineLabels.empty}</h2>
                   <p>
                     {extraFilters
                       ? "Try a different search or clear a filter."
@@ -680,25 +717,25 @@ function ChildJournal({
               )}
               {limit < filtered.length && (
                 <Button className="text-button" onClick={() => setLimit((current) => current + 30)}>
-                  Show more entries
+                  {timelineLabels.more}
                 </Button>
               )}
             </section>
           </div>
         )}
       </main>
-      <nav className="bottom-nav" aria-label="Main navigation">
+      <nav className="bottom-nav" aria-label={navigation.main}>
         <Button
-          aria-label="Home"
-          title="Home"
+          aria-label={navigation.home}
+          title={navigation.home}
           aria-current={!timeline ? "page" : undefined}
           onClick={openHome}
         >
           <House />
         </Button>
         <Button
-          aria-label="Timeline"
-          title="Timeline"
+          aria-label={navigation.timeline}
+          title={navigation.timeline}
           aria-current={timeline ? "page" : undefined}
           onClick={() => (timeline ? scrollToTop() : openTimeline())}
         >
@@ -706,17 +743,17 @@ function ChildJournal({
         </Button>
         <Button
           className="add-trigger"
-          aria-label="Add entry"
+          aria-label={navigation.addEntry}
           aria-haspopup="dialog"
           aria-expanded={menu}
-          title="Add entry"
+          title={navigation.addEntry}
           onClick={() => setMenu(true)}
         >
           <Plus />
         </Button>
       </nav>
       {menu && (
-        <Sheet title="Add entry" close={() => setMenu(false)} dismissible>
+        <Sheet title={navigation.addEntry} close={() => setMenu(false)} dismissible>
           <div className="add-list">
             {kinds.map((k) => (
               <Button
@@ -770,7 +807,7 @@ function ChildJournal({
       )}
       {install && (
         <Sheet
-          title="Install Moonberry"
+          title={navigation.installTitle}
           close={() => setInstall(false)}
           footer={
             prompt && (
@@ -787,7 +824,7 @@ function ChildJournal({
                     .catch(() => setPrompt(null));
                 }}
               >
-                Install Moonberry ↓
+                {navigation.installTitle} ↓
               </Button>
             )
           }

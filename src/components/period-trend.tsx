@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import { duration, type SleepView } from "#/lib/events";
 import type { insights } from "#/lib/insights";
+import { diaperCounts, entryContent, feedTypes, trendHeaders, trendLabels } from "#/lib/labels";
 import { localDate } from "#/lib/time";
 
 type Stats = ReturnType<typeof insights>;
@@ -47,23 +48,18 @@ export function PeriodTrend({
   const food = kind === "food";
   const sleep = kind === "sleep";
   const peak = Math.max(1, ...periods.map((p) => (food ? p.milk : p.diapers)));
-  const headers = food
-    ? ["Feeds", "Milk", "Avg (mL/h)"]
-    : sleep
-      ? ["Asleep", "Longest", "Wakes"]
-      : ["Diapers", "Pee", "Poo"];
   const clock = (ms: number) => localDate(ms, zone).format("h:mm A");
   return (
     <section className="trend">
       <div className="summary-title">
-        <h2>{food ? "Feeding" : sleep ? "Sleep" : "Diaper"} trends</h2>
+        <h2>{food ? trendLabels.feeding : entryContent[kind].label} trends</h2>
         {stats.periods.length > 2 && (
           <Button
             className="text-button"
             aria-expanded={expanded}
             onClick={() => setExpanded((current) => !current)}
           >
-            {expanded ? "Show less" : `Show ${stats.periods.length} days`}
+            {expanded ? trendLabels.showLess : `Show ${stats.periods.length} days`}
           </Button>
         )}
       </div>
@@ -74,8 +70,8 @@ export function PeriodTrend({
       <table>
         <thead>
           <tr>
-            <th scope="col">Ending</th>
-            {headers.map((h) => (
+            <th scope="col">{trendLabels.ending}</th>
+            {trendHeaders[kind].map((h) => (
               <th scope="col" key={h}>
                 {h}
               </th>
@@ -86,7 +82,7 @@ export function PeriodTrend({
           <tbody key={last24.to - p.to}>
             <tr>
               <th scope="row">
-                {i === 0 ? "Now" : localDate(p.to, zone).format("MMM D")}
+                {i === 0 ? trendLabels.now : localDate(p.to, zone).format("MMM D")}
                 {p.partial ? "*" : ""}
               </th>
               {food ? (
@@ -128,9 +124,9 @@ export function PeriodTrend({
       </table>
       {food ? (
         <p className="small">
-          Hourly average is measured milk divided by 24. Last 24h · Breast milk {last24.breast} mL ·
-          Formula {last24.formula} mL
-          {last24.unspecified > 0 && ` · Other milk ${last24.unspecified} mL`} · Nursing{" "}
+          Hourly average is measured milk divided by 24. {trendLabels.lastDay} · {feedTypes.breast}{" "}
+          {last24.breast} mL · {feedTypes.formula} {last24.formula} mL
+          {last24.unspecified > 0 && ` · Other milk ${last24.unspecified} mL`} · {feedTypes.nursing}{" "}
           {last24.nursing}
         </p>
       ) : sleep ? (
@@ -141,9 +137,7 @@ export function PeriodTrend({
           {periods.some((p) => p.incomplete > 0) && "Unknown wake-ups excluded."}
         </p>
       ) : (
-        <p className="small">
-          Last 12h · {last12.pee} pee · {last12.poo} poo. Mixed diapers count in both.
-        </p>
+        <p className="small">Last 12h · {diaperCounts(last12)}. Mixed diapers count in both.</p>
       )}
     </section>
   );

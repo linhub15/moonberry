@@ -3,11 +3,14 @@ import { measuredMilk, sleepViews, summarize, type CareEvent } from "./events";
 const hour = 3_600_000;
 const day = 24 * hour;
 
-export function insights(events: CareEvent[], now: number, birth: number) {
+export type SnapshotDays = 1 | 7 | 30;
+
+export function insights(events: CareEvent[], now: number, birth: number, days: SnapshotDays = 1) {
   const history = events.filter((e) => e.start >= birth && e.start <= now);
   const sleeps = sleepViews(history);
+  const cutoff = now - Math.max(7, days) * day;
   const logs = history.filter(
-    (e) => !e.deleted && (e.kind === "food" || e.kind === "diaper") && e.start >= now - 7 * day,
+    (e) => !e.deleted && (e.kind === "food" || e.kind === "diaper") && e.start >= cutoff,
   );
 
   function period(to: number, span: number) {
@@ -56,7 +59,8 @@ export function insights(events: CareEvent[], now: number, birth: number) {
   while (periods.length < 7 && periods.at(-1)!.from > birth) {
     periods.push(period(periods.at(-1)!.from, day));
   }
-  return { last12: period(now, 12 * hour), last24, periods };
+  const snapshot = days === 1 ? last24 : period(now, days * day);
+  return { last12: period(now, 12 * hour), last24, periods, snapshot };
 }
 
 export function feedChanges(events: CareEvent[]) {

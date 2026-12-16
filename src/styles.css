@@ -267,7 +267,6 @@
   .add-list {
     display: grid;
     gap: var(--spacing-stack);
-    margin-top: var(--spacing-gutter);
   }
   .snapshot,
   .timeline,
@@ -278,6 +277,9 @@
     border-radius: var(--radius-card);
     padding: 21px;
     box-shadow: var(--shadow-card);
+  }
+  .snapshot {
+    width: 100%;
   }
   .snapshot,
   .add-list button {
@@ -309,17 +311,45 @@
     font-size: var(--text-meta);
     letter-spacing: 0;
   }
-  .window-label {
+  .snapshot-window,
+  .measurement-label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: var(--spacing-touch);
+    padding-inline: var(--spacing-tight);
     color: var(--color-muted);
     font-size: var(--text-meta);
-    font-weight: var(--font-weight-label);
-    margin-right: 4px;
-    letter-spacing: 0;
+    font-weight: var(--font-weight-control);
+  }
+  .snapshot-window {
+    margin-top: var(--spacing-tight);
+    padding-right: 0;
+  }
+  .snapshot-window button {
+    display: grid;
+    place-items: center;
+    min-width: var(--spacing-touch);
+    min-height: var(--spacing-touch);
+  }
+  .snapshot-window button span {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    min-height: 28px;
+    line-height: 1;
+    text-align: center;
+    border-radius: var(--radius-pill);
+  }
+  .snapshot-window button[aria-pressed="true"] span {
+    color: var(--color-accent);
+    background: var(--color-accent-soft);
   }
   .add-list button > svg {
     color: var(--color-muted);
   }
   .add-list {
+    margin-top: var(--spacing-gutter);
     gap: 3px;
   }
   .add-list button {
@@ -972,7 +1002,6 @@
     }
     .snapshots {
       gap: var(--spacing-inline);
-      margin-top: var(--spacing-stack);
     }
     .snapshot {
       padding: 16px 13px;
@@ -985,7 +1014,6 @@
     .metric {
       font-size: var(--text-mobile-metric);
     }
-    .window-label,
     .snapshot > span:nth-child(2) > span,
     .metric small {
       font-size: var(--text-caption);
@@ -1057,7 +1085,6 @@
     .metric {
       font-size: var(--text-detail);
     }
-    .window-label,
     .snapshot > span:nth-child(2) > span,
     .metric small {
       font-size: var(--text-micro);
@@ -1082,10 +1109,6 @@
     }
     .snapshot {
       padding-block: 11px;
-    }
-    .snapshots {
-      gap: var(--spacing-inline);
-      margin-top: 10px;
     }
     .bottom-nav {
       bottom: calc(9px + env(safe-area-inset-bottom));

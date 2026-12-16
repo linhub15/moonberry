@@ -3,6 +3,8 @@ import { Select } from "@base-ui/react/select";
 import { Check, ChevronDown, X } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { navigation } from "#/lib/labels";
+
 export function Sheet({
   title,
   close,
@@ -33,7 +35,7 @@ export function Sheet({
                 <Drawer.Title>{title}</Drawer.Title>
                 <Drawer.Close
                   className="close min-h-touch min-w-touch text-muted"
-                  aria-label="Close"
+                  aria-label={navigation.close}
                   data-base-ui-swipe-ignore
                 >
                   <X size={21} />

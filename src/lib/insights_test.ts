@@ -122,3 +122,34 @@ it("compares measured feeds across units, skipping nursing and deleted entries",
   ]);
   expect([...values]).toEqual([[next.id, 21]]);
 });
+
+it("keeps rolling totals independent of daily trends and preserves sleep across midnight", () => {
+  const events = [
+    entry("sleep", 172, { end: ago(164) }),
+    entry("food", 168, { foodType: "formula", amount: 336, unit: "mL" }),
+    entry("diaper", 720, { diaperType: "mixed" }),
+    entry("diaper", 721, { diaperType: "wet" }),
+  ];
+  const week = insights(events, now, -Infinity, 7);
+  const month = insights(events, now, -Infinity, 30);
+  expect(week.snapshot).toMatchObject({
+    sleep: 4 * hour,
+    longest: 4 * hour,
+    milkPerHour: 2,
+    diapers: 0,
+  });
+  expect(month.snapshot).toMatchObject({
+    sleep: 8 * hour,
+    longest: 8 * hour,
+    diapers: 1,
+    wakes: 1,
+  });
+  expect(month.snapshot.milkPerHour).toBeCloseTo(336 / 720);
+  expect(month.periods).toEqual(week.periods);
+  expect(week.last24).toEqual(insights(events, now, -Infinity).snapshot);
+  expect(insights(events, now, ago(48), 7).snapshot).toMatchObject({
+    partial: true,
+    milk: 0,
+    sleep: 0,
+  });
+});

@@ -106,6 +106,10 @@ Logging a feed during unfinished sleep infers a wake-up at the feed's event time
 
 Reports use full child history for time-between-event calculations before filtering displayed rows. CSV exports contain active filters, attribution, event times, recording times, details and estimated sleep status. The change stream retains revisions and deletion records for synchronization; deletion removes an entry from normal views, not from its audit history.
 
+## App labels
+
+Edit shared interface wording in [src/lib/labels.ts](src/lib/labels.ts). For a category rename, change the `label` in `entryContent`. Keep keys such as `food` and `diaper` stable because saved entries use them. The same applies to feed and diaper type keys and option values. Screen-specific groups cover navigation, filters, settings, forms and trends. Keep longer explanations and validation messages near the code that displays them.
+
 ## React and Tailwind
 
 The Vite React plugin runs the experimental Rust React Compiler from `oxc-transform-react` for client code. The target is React 19. Compiler errors fail the build. When upgrading the Vite React plugin, check its supported `oxc-transform-react` peer range and run the mobile suite against the compiled app.

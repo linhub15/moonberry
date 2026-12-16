@@ -1,6 +1,6 @@
 import { Baby, Milk, MoonStar, NotebookPen, Scale, Timeline, ToyBrick } from "lucide-react";
 
-import { entryContent, kinds, type Kind } from "../lib/entry-content";
+import { entryContent, kinds, type Kind, timelineLabels } from "#/lib/labels";
 
 const icons = { Baby, Milk, MoonStar, NotebookPen, Scale, ToyBrick };
 
@@ -12,7 +12,7 @@ export function EntryIcon({ kind, size }: { kind: Kind; size?: number }) {
 export const categoryOptions = [
   {
     value: "",
-    label: "All entries",
+    label: timelineLabels.allEntries,
     icon: (
       <span className="category-icon all-entries">
         <Timeline size={17} aria-hidden="true" />

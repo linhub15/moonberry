@@ -20,6 +20,7 @@ import { authClient } from "#/lib/auth_client";
 import { babyAge, type Child } from "#/lib/child";
 import { familyAction } from "#/lib/family-client";
 import { formText } from "#/lib/form-text";
+import { familyLabels, genderOptions, loginLabels, settingsTitles } from "#/lib/labels";
 
 import { Sheet } from "./controls";
 export type Member = {
@@ -32,12 +33,6 @@ export type Member = {
   partner: string | null;
   invited: string | null;
 };
-
-const genderOptions = [
-  { value: "Boy", label: "Male" },
-  { value: "Girl", label: "Female" },
-  { value: "", label: "Unspecified" },
-] as const;
 
 function TimezoneField({ value, change }: { value: string; change: (zone: string) => void }) {
   const [zones] = useState(() => {
@@ -64,7 +59,7 @@ function TimezoneField({ value, change }: { value: string; change: (zone: string
         onValueChange={(v) => change(v ?? "")}
         itemToStringLabel={label}
       >
-        <Combobox.Label className="field-label">Time zone</Combobox.Label>
+        <Combobox.Label className="field-label">{familyLabels.timeZone}</Combobox.Label>
         <Combobox.Trigger className="dropdown">
           <span>{label(value)}</span>
           <ChevronDown size={17} />
@@ -72,8 +67,11 @@ function TimezoneField({ value, change }: { value: string; change: (zone: string
         <Combobox.Portal>
           <Combobox.Positioner className="options zone-options" sideOffset={5}>
             <Combobox.Popup>
-              <Combobox.Input aria-label="Find a time zone" placeholder="Search by city" />
-              <Combobox.Empty>No matching time zone</Combobox.Empty>
+              <Combobox.Input
+                aria-label={familyLabels.findZone}
+                placeholder={familyLabels.searchZone}
+              />
+              <Combobox.Empty>{familyLabels.noZone}</Combobox.Empty>
               <Combobox.List>
                 {(name: string) => (
                   <Combobox.Item key={name} value={name}>
@@ -95,11 +93,11 @@ function ChildFields({ child, zone }: { child?: Child; zone: string }) {
   return (
     <>
       <label>
-        Child's name
+        {familyLabels.childName}
         <Input name="child" required maxLength={60} defaultValue={child?.name} autoFocus={!child} />
       </label>
       <label>
-        Birthdate
+        {familyLabels.birthdate}
         <Input
           name="birthdate"
           type="date"
@@ -109,8 +107,8 @@ function ChildFields({ child, zone }: { child?: Child; zone: string }) {
       </label>
       <input type="hidden" name="timezone" value={zone} />
       <input type="hidden" name="gender" value={gender} />
-      <div role="group" aria-label="Gender">
-        <p className="field-label">Gender</p>
+      <div role="group" aria-label={familyLabels.gender}>
+        <p className="field-label">{familyLabels.gender}</p>
         <div className="choices gender-options">
           {genderOptions.map(({ value, label }) => (
             <Button
@@ -158,28 +156,19 @@ export function FamilySettings({
   const people = member.partner
     ? "2 caregivers"
     : member.invited
-      ? "Invitation pending"
+      ? familyLabels.pending
       : "1 caregiver";
-  const title =
-    typeof page === "object"
-      ? "Child profile"
-      : {
-          menu: "Settings",
-          add: "Add a child",
-          people: "Household",
-          account: "My account",
-          password: "Change password",
-        }[page];
-  const inviteLabel = member.invited ? "Replace invitation" : "Invite by email";
+  const title = typeof page === "object" ? familyLabels.profile : settingsTitles[page];
+  const inviteLabel = member.invited ? familyLabels.replaceInvite : familyLabels.emailInvite;
   const actionLabel =
     typeof page === "object"
-      ? "Save profile"
+      ? familyLabels.saveProfile
       : {
           menu: null,
-          add: "Add child and open journal",
+          add: familyLabels.openChild,
           people: owner && !member.partner ? inviteLabel : null,
-          account: "Save changes",
-          password: "Change password",
+          account: familyLabels.saveAccount,
+          password: settingsTitles.password,
         }[page];
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -257,7 +246,11 @@ export function FamilySettings({
           {page !== "menu" && (
             <Button
               className="settings-back"
-              aria-label={page === "password" ? "Back to my account" : "Back to settings"}
+              aria-label={
+                page === "password"
+                  ? `Back to ${settingsTitles.account.toLowerCase()}`
+                  : `Back to ${settingsTitles.menu.toLowerCase()}`
+              }
               data-base-ui-swipe-ignore
               disabled={busy}
               onClick={() => go(page === "password" ? "account" : "menu")}
@@ -285,7 +278,7 @@ export function FamilySettings({
     >
       {page === "menu" && (
         <>
-          <h3 className="settings-label">Children</h3>
+          <h3 className="settings-label">{familyLabels.children}</h3>
           <div className="settings-list">
             {member.children.map((c) => (
               <Button key={c.id} onClick={() => go({ childId: c.id })}>
@@ -293,7 +286,8 @@ export function FamilySettings({
                 <span>
                   {c.name}
                   <small>
-                    {babyAge(c.birthdate, moment.tz(zone).format("YYYY-MM-DD")) ?? "Add birthdate"}
+                    {babyAge(c.birthdate, moment.tz(zone).format("YYYY-MM-DD")) ??
+                      familyLabels.addBirthdate}
                     {c.id === currentId ? " · Current journal" : ""}
                   </small>
                 </span>
@@ -302,18 +296,18 @@ export function FamilySettings({
             ))}
             <Button className="settings-add" onClick={() => go("add")}>
               <Plus />
-              <span>Add child</span>
+              <span>{familyLabels.addChild}</span>
             </Button>
           </div>
-          <h3 className="settings-label">People &amp; account</h3>
+          <h3 className="settings-label">{familyLabels.people}</h3>
           <div className="settings-list">
             <Button onClick={() => go("people")}>
               <UsersRound />
               <span>
-                Household
+                {settingsTitles.people}
                 <small>
                   {people}
-                  {owner && !member.partner && !member.invited ? " · Invite a parent" : ""}
+                  {owner && !member.partner && !member.invited ? ` · ${familyLabels.invite}` : ""}
                 </small>
               </span>
               <ChevronRight />
@@ -321,7 +315,8 @@ export function FamilySettings({
             <Button onClick={() => go("account")}>
               <CircleUserRound />
               <span>
-                My account<small>{member.label} · Name, time zone, password &amp; apps</small>
+                {settingsTitles.account}
+                <small>{member.label} · Name, time zone, password &amp; apps</small>
               </span>
               <ChevronRight />
             </Button>
@@ -380,10 +375,10 @@ export function FamilySettings({
                 void submit("invite", e.currentTarget);
               }}
             >
-              <h3>{member.invited ? "Invitation pending" : "Invite a parent"}</h3>
+              <h3>{member.invited ? familyLabels.pending : familyLabels.invite}</h3>
               <p className="small">Each link works once and expires in 24 hours.</p>
               <label>
-                Parent's email
+                {familyLabels.parentEmail}
                 <Input name="email" type="email" required defaultValue={member.invited || ""} />
               </label>
               {member.invited && (
@@ -399,10 +394,10 @@ export function FamilySettings({
               {draft && member.invited && (
                 <>
                   <a className="primary" href={draft}>
-                    Open email draft
+                    {familyLabels.draft}
                   </a>
                   <label>
-                    Private invitation link
+                    {familyLabels.privateLink}
                     <Input readOnly value={link} onFocus={(e) => e.target.select()} />
                   </label>
                 </>
@@ -422,7 +417,7 @@ export function FamilySettings({
             }}
           >
             <label>
-              Your name
+              {familyLabels.yourName}
               <Input
                 name="label"
                 required
@@ -438,17 +433,17 @@ export function FamilySettings({
           <div className="settings-list">
             <Button onClick={() => go("password")}>
               <KeyRound />
-              <span>Change password</span>
+              <span>{settingsTitles.password}</span>
               <ChevronRight />
             </Button>
             <a href="/connections">
               <ExternalLink />
-              <span>Connected apps</span>
+              <span>{familyLabels.apps}</span>
               <ChevronRight />
             </a>
             <Button className="danger" disabled={busy} onClick={() => void submit("logout")}>
               <LogOut />
-              <span>Sign out of this device</span>
+              <span>{familyLabels.signOut}</span>
             </Button>
           </div>
         </>
@@ -464,11 +459,11 @@ export function FamilySettings({
             }}
           >
             <label>
-              Current password
+              {familyLabels.currentPassword}
               <Input name="current" type="password" autoComplete="current-password" required />
             </label>
             <label>
-              New password
+              {loginLabels.newPassword}
               <Input
                 name="password"
                 type="password"
