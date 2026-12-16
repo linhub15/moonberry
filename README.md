@@ -85,9 +85,17 @@ For MCP, use local ISO date and time with a named zone such as `{"end":"2026-12-
 
 New connections use the time zone of the browser that authorized them. Existing connections use the parent's latest available journal zone. Check `get_current_status` for the default zone and current local time. Pass `timezone` to override it when travelling. For an existing sleep, the start zone is a fallback if no other zone is available.
 
+### Sleep trends over MCP
+
+Call `get_sleep_trends` with `{}` for the latest seven rolling 24-hour periods, newest first. Set `days` to 1 through 30. The report uses the same time windows and sleep calculations as the chart, including ongoing sleep through the time of the request. If the connection has no known time zone, supply `timezone`.
+
+Each period includes chronological age in days and completed months at its local end date, logged sleep and longest stretch in milliseconds, wakes, feeds, measured milk and nursing counts. The [WHO guidelines for children under five](https://www.who.int/news/item/24-04-2019-to-grow-up-healthy-children-need-to-sit-less-and-play-more) give the daily range including naps. The comparison describes logged duration only. Check estimated wakes, ongoing sessions and logging gaps before interpreting it. Age is not adjusted for prematurity. Missing birthdates, ages outside the guidance, birth-clipped days, unknown wakes and absent sleep totals yield a null comparison.
+
+For timing patterns, pass `{"days":14,"includeTimeline":true,"timezone":"America/Edmonton"}`. The optional timeline returns chronological sleep sessions and feeds with local offsets, wake status, food type, measured milk and whether the baby fed asleep. It preserves the original start of a sleep crossing the reporting boundary. A null milk volume means unmeasured. A feed can supply an estimated wake, so avoid treating those pairs as independent evidence. This report provides observations for analysis without predicting future sleep.
+
 ### Permissions and direct writes
 
-- Read access provides `get_current_status`, `list_events`, `get_daily_summary`, `get_sleep_report` and `get_feeding_report`. Reports use inclusive start and exclusive end timestamps. Supply both local midnights for a day. Milk is reported in mL and sleep duration in milliseconds.
+- Read access provides `get_current_status`, `list_events`, `get_daily_summary`, `get_sleep_report`, `get_feeding_report` and `get_sleep_trends`. Explicit date ranges use inclusive start and exclusive end timestamps. Supply both local midnights for a day. Milk is reported in mL and sleep duration in milliseconds.
 - Clients requesting only `journal:read` get read access. For direct writes request both scopes and check **Allow direct writes** during consent. Reconnect if you need to change permissions or select a different child.
 - All connections with `journal:write` can immediately add and edit entries in the selected journal. This includes existing write grants. `log_event`, `start_sleep`, `end_sleep` and `update_event` return the saved entry and revision. There is no Moonberry approval link or delete tool. The client may have its own confirmation settings.
 - For new entries pass a unique UUID in `requestId` and reuse it when retrying the same request. For edits use the current entry ID and revision. If a time is ambiguous or a revision is stale, check the journal before retrying.

@@ -326,12 +326,14 @@
     margin-top: var(--spacing-tight);
     padding-right: 0;
   }
+  .sleep-options button,
   .snapshot-window button {
     display: grid;
     place-items: center;
     min-width: var(--spacing-touch);
     min-height: var(--spacing-touch);
   }
+  .sleep-options button span,
   .snapshot-window button span {
     display: grid;
     place-items: center;
@@ -341,6 +343,7 @@
     text-align: center;
     border-radius: var(--radius-pill);
   }
+  .sleep-options button[aria-pressed="true"] span,
   .snapshot-window button[aria-pressed="true"] span {
     color: var(--color-accent);
     background: var(--color-accent-soft);
@@ -888,8 +891,136 @@
     height: 5px;
     overflow: hidden;
   }
-  .sleep-strip {
+  .sleep-trend h2 {
+    margin: 0;
+    font-size: clamp(18px, 5.5vw, 21px);
+  }
+  .sleep-trend .summary-title {
+    margin-block: -6px var(--spacing-compact);
+  }
+  .sleep-options,
+  .sleep-legend,
+  .sleep-key {
+    display: flex;
+    align-items: center;
+    color: var(--color-muted);
+    font-size: var(--text-caption);
+  }
+  .sleep-options {
+    position: relative;
+    isolation: isolate;
+    padding-inline: 2px;
+    font-weight: var(--font-weight-control);
+  }
+  .sleep-options::before {
+    content: "";
+    position: absolute;
+    inset: 6px 0;
+    z-index: -1;
+    background: var(--color-canvas);
+    border-radius: var(--radius-pill);
+  }
+  .sleep-options button {
+    min-width: clamp(48px, 14vw, 60px);
+  }
+  .sleep-legend {
+    gap: var(--spacing-stack);
+  }
+  .sleep-key {
+    gap: var(--spacing-tight);
+  }
+  .sleep-history {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--spacing-tight);
+    width: 100%;
+    min-height: var(--spacing-touch);
+    margin-block: var(--spacing-compact) -8px;
+    border-top: 1px solid var(--color-line);
+    color: var(--color-accent);
+    font-size: var(--text-meta);
+    font-weight: var(--font-weight-control);
+  }
+  .sleep-key::before {
+    content: "";
+    width: 12px;
     height: 8px;
+    border-radius: var(--radius-pill);
+    background: var(--color-accent);
+  }
+  .sleep-key.awake::before {
+    background: var(--color-line);
+  }
+  .sleep-chart {
+    font-variant-numeric: tabular-nums;
+    margin-inline: -8px;
+  }
+  .sleep-period {
+    display: block;
+    width: 100%;
+    padding: var(--spacing-inline);
+    font-size: var(--text-meta);
+    border-radius: var(--radius-control);
+  }
+  .sleep-period[aria-pressed="false"] strong:first-child {
+    color: var(--color-muted);
+    font-weight: var(--font-weight-label);
+  }
+  .sleep-period[aria-pressed="true"] {
+    padding-block: var(--spacing-stack) var(--spacing-gutter);
+    color: var(--color-accent);
+  }
+  .sleep-axis {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    margin-top: var(--spacing-compact);
+  }
+  .sleep-metrics,
+  .sleep-axis {
+    color: var(--color-muted);
+    font-size: var(--text-caption);
+  }
+  .sleep-metrics {
+    display: flex;
+    justify-content: space-between;
+    text-align: left;
+    margin-block: var(--spacing-stack) var(--spacing-gutter);
+  }
+  .sleep-metrics strong {
+    display: block;
+    color: var(--color-ink);
+    font-size: clamp(19px, 5.6vw, 24px);
+    letter-spacing: var(--tracking-heading);
+    font-weight: var(--font-weight-emphasis);
+    margin-top: 2px;
+  }
+  .sleep-metrics > span:first-child strong {
+    color: var(--color-accent);
+  }
+  .sleep-axis span:first-child {
+    text-align: left;
+  }
+  .sleep-axis span:last-child {
+    text-align: right;
+  }
+  .sleep-empty {
+    display: block;
+    margin-block: var(--spacing-stack) var(--spacing-tight);
+    border-top: 1px dashed var(--color-line);
+  }
+  .sleep-strip {
+    display: block;
+    margin-top: var(--spacing-inline);
+    height: 8px;
+  }
+  .sleep-period[aria-pressed="true"] .sleep-strip {
+    height: 14px;
+  }
+  .sleep-strip .before-birth {
+    left: 0;
+    background: var(--color-surface);
+    border-radius: 0;
   }
   .sleep-strip span,
   .volume-track span {

@@ -143,7 +143,7 @@ for (const write of [false, true]) {
     new StreamableHTTPClientTransport(new URL(resource), { requestInit: { headers: auth } }),
   );
   const { tools } = await client.listTools();
-  assert.equal(tools.length, write ? 9 : 5);
+  assert.equal(tools.length, write ? 10 : 6);
   for (const name of ["log_event", "start_sleep", "end_sleep", "update_event"]) {
     assert.equal(
       tools.some((tool) => tool.name === name),
@@ -169,6 +169,11 @@ for (const write of [false, true]) {
     assert(!result.isError, name);
     assert.equal(JSON.parse(result.content[0].text).timezone, "America/Edmonton");
   }
+  const trends = await client.callTool({ name: "get_sleep_trends", arguments: {} });
+  assert(!trends.isError);
+  const report = JSON.parse(trends.content[0].text).result;
+  assert(report.periods.length >= 1 && report.periods.length <= 7);
+  assert(!("timeline" in report));
   const notes = "Temporary MCP test " + crypto.randomUUID();
   const create = { kind: "note", notes, requestId: crypto.randomUUID() };
   async function call(name, args) {
