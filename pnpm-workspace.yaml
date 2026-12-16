@@ -1,9 +1,10 @@
 saveExact: true
 
 allowBuilds:
-  core-js: true
   esbuild: true
   workerd: true
 
 overrides:
   vite: "npm:@voidzero-dev/vite-plus-core@8.4.2000"
+  # This release uses tsx. Its unused legacy loader pulls in esbuild 0.18.
+  "drizzle-kit@0.31.11>@esbuild-kit/esm-loader": "-"
