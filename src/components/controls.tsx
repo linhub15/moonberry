@@ -1,4 +1,4 @@
-import { Dialog } from "@base-ui/react/dialog";
+import { Drawer } from "@base-ui/react/drawer";
 import { Select } from "@base-ui/react/select";
 import { Check, ChevronDown, X } from "lucide-react";
 import type { ReactNode } from "react";
@@ -7,34 +7,47 @@ export function Sheet({
   title,
   close,
   dismissible = false,
+  footer,
   children,
 }: {
   title: ReactNode;
   close: () => void;
   dismissible?: boolean;
+  footer?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <Dialog.Root
+    <Drawer.Root
       defaultOpen
-      onOpenChange={(open) => {
+      onOpenChangeComplete={(open) => {
         if (!open) close();
       }}
       disablePointerDismissal={!dismissible}
     >
-      <Dialog.Portal>
-        <Dialog.Backdrop className="modal-backdrop" />
-        <Dialog.Viewport className="modal-viewport">
-          <Dialog.Popup className="sheet">
-            <Dialog.Close className="close" aria-label="Close">
-              <X />
-            </Dialog.Close>
-            <Dialog.Title>{title}</Dialog.Title>
-            {children}
-          </Dialog.Popup>
-        </Dialog.Viewport>
-      </Dialog.Portal>
-    </Dialog.Root>
+      <Drawer.VirtualKeyboardProvider>
+        <Drawer.Portal>
+          <Drawer.Backdrop className="modal-backdrop" />
+          <Drawer.Viewport className="modal-viewport">
+            <Drawer.Popup className="sheet">
+              <header className="sheet-header">
+                <Drawer.Title>{title}</Drawer.Title>
+                <Drawer.Close className="close" aria-label="Close" data-base-ui-swipe-ignore>
+                  <X size={21} />
+                </Drawer.Close>
+              </header>
+              <Drawer.Content className="sheet-body" data-base-ui-swipe-ignore>
+                {children}
+              </Drawer.Content>
+              {footer && (
+                <footer className="sheet-footer" data-base-ui-swipe-ignore>
+                  {footer}
+                </footer>
+              )}
+            </Drawer.Popup>
+          </Drawer.Viewport>
+        </Drawer.Portal>
+      </Drawer.VirtualKeyboardProvider>
+    </Drawer.Root>
   );
 }
 

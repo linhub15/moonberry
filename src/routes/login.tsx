@@ -41,14 +41,14 @@ function Login() {
           newPassword: password,
         });
         if (result.error) throw new Error("This link may have expired. Request another link.");
-        window.history.replaceState(null, "", "/login");
+        window.history.replaceState(window.history.state, "", "/login");
         setToken("");
         setNotice("Password saved. Sign in with your email and new password.");
         return;
       }
       if (joining) {
         await familyAction("accept", { token, ...Object.fromEntries(form) });
-        window.history.replaceState(null, "", "/login");
+        window.history.replaceState(window.history.state, "", "/login");
         setToken("");
       }
       const result = username.includes("@")
@@ -57,7 +57,7 @@ function Login() {
       if (result.error) setError("Could not sign in. Check your credentials or try again shortly.");
       else {
         const next = new URLSearchParams(window.location.search).get("next");
-        window.location.assign(
+        window.location.replace(
           next?.startsWith("/authorize?") ||
             next === "/connections" ||
             next?.startsWith("/connections?")
@@ -157,7 +157,7 @@ function Login() {
               setNotice("");
               setError("");
               setToken("");
-              window.history.replaceState(null, "", "/login");
+              window.history.replaceState(window.history.state, "", "/login");
             }}
           >
             {requesting ? "Back to sign in" : "Set or reset password"}

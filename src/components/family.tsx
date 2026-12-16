@@ -8,13 +8,14 @@ import {
   Plus,
   UsersRound,
   LogOut,
+  KeyRound,
   ExternalLink,
 } from "lucide-react";
 import moment from "moment-timezone";
 import { useState } from "react";
 
 import { authClient } from "#/lib/auth_client";
-import { babyAge, genders, type Child } from "#/lib/child";
+import { babyAge, type Child } from "#/lib/child";
 
 import { Sheet } from "./controls";
 export type Member = {
@@ -38,8 +39,14 @@ export async function familyAction(action: string, fields: Record<string, unknow
   return data;
 }
 
+const genderOptions = [
+  { value: "Boy", label: "Male" },
+  { value: "Girl", label: "Female" },
+  { value: "", label: "Unspecified" },
+] as const;
+
 function ChildFields({ child }: { child?: Child }) {
-  const [gender, setGender] = useState(child?.gender ?? "");
+  const [gender, setGender] = useState(child?.gender === "Other" ? "" : (child?.gender ?? ""));
   return (
     <>
       <label>
@@ -63,15 +70,15 @@ function ChildFields({ child }: { child?: Child }) {
       <input type="hidden" name="gender" value={gender} />
       <div role="group" aria-label="Gender">
         <p className="field-label">Gender</p>
-        <div className="choices">
-          {[...genders, ""].map((option) => (
+        <div className="choices gender-options">
+          {genderOptions.map(({ value, label }) => (
             <Button
-              key={option}
+              key={value}
               type="button"
-              aria-pressed={gender === option}
-              onClick={() => setGender(option)}
+              aria-pressed={gender === value}
+              onClick={() => setGender(value)}
             >
-              {option || "Unspecified"}
+              {label}
             </Button>
           ))}
         </div>
@@ -80,7 +87,7 @@ function ChildFields({ child }: { child?: Child }) {
   );
 }
 
-export type SettingsPage = "menu" | "add" | "people" | "account" | { childId: string };
+export type SettingsPage = "menu" | "add" | "people" | "account" | "password" | { childId: string };
 
 export function FamilySettings({
   member,
@@ -113,9 +120,27 @@ export function FamilySettings({
   const title =
     typeof page === "object"
       ? "Child profile"
-      : { menu: "Settings", add: "Add a child", people: "Household", account: "My account" }[page];
+      : {
+          menu: "Settings",
+          add: "Add a child",
+          people: "Household",
+          account: "My account",
+          password: "Change password",
+        }[page];
+  const inviteLabel = member.invited ? "Replace invitation" : "Invite by email";
+  const actionLabel =
+    typeof page === "object"
+      ? "Save profile"
+      : {
+          menu: null,
+          add: "Add child and open journal",
+          people: owner && !member.partner ? inviteLabel : null,
+          account: "Save name",
+          password: "Change password",
+        }[page];
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [accountName, setAccountName] = useState(member.label);
   const [draft, setDraft] = useState("");
   const [link, setLink] = useState("");
   function go(next: SettingsPage) {
@@ -147,6 +172,7 @@ export function FamilySettings({
       }
       const result = await familyAction(action, { ...fields, userId: member.user_id });
       if (action === "account") {
+        setAccountName(result.label);
         update({ ...member, label: result.label });
         setMessage("Name saved for new entries.");
         return;
@@ -189,9 +215,10 @@ export function FamilySettings({
           {page !== "menu" && (
             <Button
               className="settings-back"
-              aria-label="Back to settings"
+              aria-label={page === "password" ? "Back to my account" : "Back to settings"}
+              data-base-ui-swipe-ignore
               disabled={busy}
-              onClick={() => go("menu")}
+              onClick={() => go(page === "password" ? "account" : "menu")}
             >
               <ChevronLeft size={22} />
             </Button>
@@ -201,6 +228,18 @@ export function FamilySettings({
       }
       close={close}
       dismissible={page === "menu"}
+      footer={
+        (actionLabel || message) && (
+          <>
+            {message && <p role="status">{message}</p>}
+            {actionLabel && (
+              <Button className="primary" type="submit" form="settings-form" disabled={busy}>
+                {actionLabel}
+              </Button>
+            )}
+          </>
+        )
+      }
     >
       {page === "menu" && (
         <>
@@ -255,6 +294,7 @@ export function FamilySettings({
               : "Each child has a separate journal shared with your household."}
           </p>
           <form
+            id="settings-form"
             key={child?.id ?? "add"}
             onSubmit={(e) => {
               e.preventDefault();
@@ -263,9 +303,6 @@ export function FamilySettings({
           >
             {child && <input type="hidden" name="childId" value={child.id} />}
             <ChildFields child={child} />
-            <Button className="primary" type="submit" disabled={busy}>
-              {child ? "Save profile" : "Add child and open journal"}
-            </Button>
           </form>
         </>
       )}
@@ -295,6 +332,7 @@ export function FamilySettings({
           </div>
           {owner && !member.partner && (
             <form
+              id="settings-form"
               onSubmit={(e) => {
                 e.preventDefault();
                 void submit("invite", e.currentTarget);
@@ -306,9 +344,6 @@ export function FamilySettings({
                 Parent's email
                 <Input name="email" type="email" required defaultValue={member.invited || ""} />
               </label>
-              <Button type="submit" className="primary" disabled={busy}>
-                {member.invited ? "Replace invitation" : "Invite by email"}
-              </Button>
               {member.invited && (
                 <Button
                   className="text-button cancel-invite"
@@ -338,6 +373,7 @@ export function FamilySettings({
         <>
           <p>{session?.user.email}</p>
           <form
+            id="settings-form"
             onSubmit={(e) => {
               e.preventDefault();
               void submit("account", e.currentTarget);
@@ -345,42 +381,23 @@ export function FamilySettings({
           >
             <label>
               Your name
-              <Input name="label" required maxLength={60} defaultValue={member.label} />
+              <Input
+                name="label"
+                required
+                maxLength={60}
+                value={accountName}
+                onChange={(e) => setAccountName(e.target.value)}
+              />
               <small>Shown on new entries for every child.</small>
             </label>
-            <Button className="primary" type="submit" disabled={busy}>
-              Save name
-            </Button>
           </form>
-          <details>
-            <summary>Change password</summary>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void submit("password", e.currentTarget);
-              }}
-            >
-              <label>
-                Current password
-                <Input name="current" type="password" autoComplete="current-password" required />
-              </label>
-              <label>
-                New password
-                <Input
-                  name="password"
-                  type="password"
-                  minLength={12}
-                  maxLength={128}
-                  autoComplete="new-password"
-                  required
-                />
-              </label>
-              <Button type="submit" className="primary" disabled={busy}>
-                Change password and sign out other devices
-              </Button>
-            </form>
-          </details>
+
           <div className="settings-list">
+            <Button onClick={() => go("password")}>
+              <KeyRound />
+              <span>Change password</span>
+              <ChevronRight />
+            </Button>
             <a href="/connections">
               <ExternalLink />
               <span>Connected apps</span>
@@ -393,7 +410,34 @@ export function FamilySettings({
           </div>
         </>
       )}
-      {message && <p role="status">{message}</p>}
+      {page === "password" && (
+        <>
+          <p>Changing your password signs you out on other devices.</p>
+          <form
+            id="settings-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void submit("password", e.currentTarget);
+            }}
+          >
+            <label>
+              Current password
+              <Input name="current" type="password" autoComplete="current-password" required />
+            </label>
+            <label>
+              New password
+              <Input
+                name="password"
+                type="password"
+                minLength={12}
+                maxLength={128}
+                autoComplete="new-password"
+                required
+              />
+            </label>
+          </form>
+        </>
+      )}
     </Sheet>
   );
 }

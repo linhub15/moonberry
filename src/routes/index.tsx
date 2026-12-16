@@ -1,18 +1,21 @@
 import { Button } from "@base-ui/react/button";
 import { Input } from "@base-ui/react/input";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { Menu } from "@base-ui/react/menu";
+import { createFileRoute, Link, useLocation, useRouter } from "@tanstack/react-router";
 import {
   Baby,
   House,
+  ChevronDown,
   ChevronRight,
   CloudCheck,
+  CloudOff,
+  CloudUpload,
   Check,
   Download,
   Timeline,
   Milk,
   MoonStar,
   NotebookPen,
-  Pencil,
   Plus,
   RefreshCw,
   Scale,
@@ -51,6 +54,12 @@ import type { CareEvent, Kind } from "#/lib/events";
 import { feedChanges, insights } from "#/lib/insights";
 import { watchHousehold } from "#/lib/live-client";
 import { instant, localDate, localDay, namedZone } from "#/lib/time";
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    moonberryTimeline?: boolean;
+  }
+}
+
 export const Route = createFileRoute("/")({ component: Journal });
 const icons = {
   food: <Milk />,
@@ -163,7 +172,7 @@ function Journal() {
         <span className="brand-mark">☾</span>
         <h1>A little less to remember.</h1>
         <p>Keep a journal for each child. Other households can’t see your entries.</p>
-        <Link className="primary" to="/login">
+        <Link className="primary" to="/login" replace>
           Sign in to Moonberry <ChevronRight size={18} />
         </Link>
       </main>
@@ -203,7 +212,8 @@ function ChildJournal({
   update: (m: Member) => void;
 }) {
   const journal = useJournal(member.user_id, child.id);
-  const [timeline, setTimeline] = useState(false);
+  const router = useRouter();
+  const timeline = useLocation({ select: (location) => location.state.moonberryTimeline === true });
   const [menu, setMenu] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
   const [limit, setLimit] = useState(30);
@@ -293,12 +303,17 @@ function ChildJournal({
     setSleepFilter("");
     setAnyTag(false);
   }
+  function openHome() {
+    // Only consume the history entry we created. At Home the OS owns Back.
+    if (timeline) router.history.back();
+    else window.scrollTo(0, 0);
+  }
   function openTimeline(category: string = "") {
     resetFilters();
     setShowFilters(false);
     setLimit(30);
     setKind(category);
-    setTimeline(true);
+    if (!timeline) void router.navigate({ to: "/", state: { moonberryTimeline: true } });
     window.scrollTo(0, 0);
   }
   const selectedTags = tag
@@ -392,15 +407,75 @@ function ChildJournal({
     }
 
     localStorage.removeItem("moonberry-signed-in");
-    window.location.assign("/login");
+    window.location.replace("/login");
   }
+  const syncing = journal.syncing || (!journal.loaded && !journal.error && online);
+  const confirmed = confirmation && !journal.error;
+  const syncLabel = confirmed
+    ? confirmation
+    : syncing
+      ? "Syncing"
+      : !online
+        ? "Offline"
+        : journal.pending.length
+          ? `${journal.pending.length} pending`
+          : journal.error
+            ? "Retry sync"
+            : "Synced";
+  const SyncIcon = confirmed
+    ? Check
+    : syncing
+      ? RefreshCw
+      : !online || journal.error
+        ? CloudOff
+        : journal.pending.length
+          ? CloudUpload
+          : CloudCheck;
   return (
     <div className="app-shell">
       <header className="app-header">
-        <a href="/" className="brand">
-          <span className="brand-mark">☾</span>moonberry
-        </a>
+        <Menu.Root>
+          <Menu.Trigger className="identity">
+            <span className="brand-mark" aria-hidden="true" />
+            <span className="child-info">
+              <span className="child-name">{child.name}</span>
+              {age && <span className="age">{age} old</span>}
+            </span>
+            <ChevronDown size={18} />
+          </Menu.Trigger>
+          <Menu.Portal>
+            <Menu.Positioner className="options child-menu" align="start" sideOffset={6}>
+              <Menu.Popup aria-label="Choose a child">
+                <Menu.RadioGroup value={child.id} onValueChange={select}>
+                  {member.children.map((c) => (
+                    <Menu.RadioItem key={c.id} value={c.id}>
+                      {c.name}
+                      <Menu.RadioItemIndicator>
+                        <Check size={17} />
+                      </Menu.RadioItemIndicator>
+                    </Menu.RadioItem>
+                  ))}
+                </Menu.RadioGroup>
+                <Menu.Separator />
+                <Menu.Item onClick={() => setSettings("add")}>
+                  <Plus size={18} />
+                  Add a child
+                </Menu.Item>
+              </Menu.Popup>
+            </Menu.Positioner>
+          </Menu.Portal>
+        </Menu.Root>
         <div className="header-actions">
+          <Button
+            className={`sync-status ${!online || journal.error ? "offline" : ""}`}
+            onClick={() => void journal.sync()}
+            disabled={journal.syncing}
+            aria-label={syncLabel}
+            title={syncLabel}
+          >
+            <SyncIcon size={19} className={confirmed ? "confirmed" : undefined} />
+            <span>{syncLabel}</span>
+          </Button>
           {canInstall && (
             <Button
               className="icon-button install-button"
@@ -417,55 +492,9 @@ function ChildJournal({
         </div>
       </header>
       <main className="journal-main">
-        <div className="child-bar">
-          <div className="identity">
-            <Dropdown
-              label="Child's journal"
-              items={member.children.map((c) => ({ value: c.id, label: c.name }))}
-              value={child.id}
-              change={select}
-            />
-            <Button
-              className="age"
-              onClick={() => setSettings({ childId: child.id })}
-              aria-label={`Edit ${child.name}'s profile, ${age ?? "add birthdate"}`}
-            >
-              {age ? age + " old" : "Add birthdate"} <Pencil size={13} />
-            </Button>
-          </div>
-        </div>
-        <div className="greeting">
-          <div>
-            <h1>{timeline ? "Timeline" : "Last 24 hours"}</h1>
-            <span>{local(now).format("dddd, MMMM D")}</span>
-          </div>
-          <Button
-            className={`sync-status ${!online ? "offline" : ""}`}
-            onClick={() => void journal.sync()}
-            disabled={journal.syncing}
-          >
-            {confirmation && !journal.error ? (
-              <span className="confirmed">
-                <Check size={16} />
-                {confirmation}
-              </span>
-            ) : journal.syncing || (!journal.loaded && !journal.error && online) ? (
-              <>
-                <RefreshCw size={16} /> Syncing
-              </>
-            ) : !online ? (
-              "Offline"
-            ) : journal.pending.length ? (
-              `${journal.pending.length} pending`
-            ) : journal.error ? (
-              "Retry sync"
-            ) : (
-              <>
-                <CloudCheck size={17} /> Synced
-              </>
-            )}
-          </Button>
-        </div>
+        <h1 className={timeline ? "timeline-heading" : "sr-only"}>
+          {timeline ? "Timeline" : child.name + "’s journal"}
+        </h1>
         <div className="sr-only" role="status">
           {confirmation}
         </div>
@@ -497,13 +526,6 @@ function ChildJournal({
           <div className="today-tools">
             <section className="sleep-banner">
               <div className="sleep-copy">
-                <span className="eyebrow">
-                  {active
-                    ? "SLEEPING"
-                    : latestSleep?.incomplete
-                      ? "A LITTLE DETAIL MISSING"
-                      : "SLEEP"}
-                </span>
                 <h2>
                   {active
                     ? now - active.event.start < 60000
@@ -519,7 +541,7 @@ function ChildJournal({
                 </h2>
                 <p>
                   {active
-                    ? `Since ${time(active.event.start)} · logged by ${active.event.author}`
+                    ? `Since ${time(active.event.start)}`
                     : latestSleep?.incomplete
                       ? "Open sleep history to add a wake-up time."
                       : latestWake !== null
@@ -545,7 +567,7 @@ function ChildJournal({
               </Button>
               <Button className="sleep-link" onClick={() => openTimeline("sleep")}>
                 <MoonStar size={17} />
-                {duration(last24.sleep)} sleep{last24.estimated ? " (est.)" : ""} · Last 24h{" "}
+                {duration(last24.sleep)} sleep{last24.estimated ? " (est.)" : ""} in the last 24h
                 <ChevronRight size={16} />
               </Button>
             </section>
@@ -554,16 +576,17 @@ function ChildJournal({
                 <span className="quick-icon">{icons.food}</span>
                 <span>
                   <strong>Milk &amp; food</strong>
-                  <span>
-                    {last24.feeds} {last24.feeds === 1 ? "feed" : "feeds"}
-                    {lastFood && ` · ${lastLogged(now - lastFood.start)}`}
-                  </span>
+                  <span>{lastFood ? lastLogged(now - lastFood.start) : "None logged"}</span>
                 </span>
                 <span className="metric">
-                  {last24.milkPerHour === null ? "No volume" : last24.milk + " mL"}
-                  {last24.milkPerHour !== null && (
-                    <small>{last24.milkPerHour.toFixed(1)} mL/h</small>
-                  )}
+                  <span>
+                    <span className="window-label">24h</span>{" "}
+                    {last24.milkPerHour === null ? "No volume" : last24.milk + " mL"}
+                  </span>
+                  <small>
+                    {last24.feeds} {last24.feeds === 1 ? "feed" : "feeds"}
+                    {last24.milkPerHour !== null && " · " + last24.milkPerHour.toFixed(1) + " mL/h"}
+                  </small>
                 </span>
                 <ChevronRight size={17} />
               </Button>
@@ -574,9 +597,11 @@ function ChildJournal({
                   <span>{lastDiaper ? lastLogged(now - lastDiaper.start) : "None logged"}</span>
                 </span>
                 <span className="metric">
-                  {last24.pee} pee · {last24.poo} poo
+                  <span>
+                    <span className="window-label">24h</span> {last24.pee} pee · {last24.poo} poo
+                  </span>
                   <small>
-                    12h · {last12.pee} pee · {last12.poo} poo
+                    <span className="window-label">12h</span> {last12.pee} pee · {last12.poo} poo
                   </small>
                 </span>
                 <ChevronRight size={17} />
@@ -858,10 +883,7 @@ function ChildJournal({
           aria-label="Home"
           title="Home"
           aria-current={!timeline ? "page" : undefined}
-          onClick={() => {
-            setTimeline(false);
-            window.scrollTo(0, 0);
-          }}
+          onClick={openHome}
         >
           <House />
         </Button>
@@ -932,24 +954,30 @@ function ChildJournal({
         />
       )}
       {install && (
-        <Sheet title="Install Moonberry" close={() => setInstall(false)}>
+        <Sheet
+          title="Install Moonberry"
+          close={() => setInstall(false)}
+          footer={
+            prompt && (
+              <Button
+                className="primary"
+                onClick={async () => {
+                  await prompt.prompt();
+                  await prompt.userChoice;
+                  setPrompt(null);
+                  setInstall(false);
+                }}
+              >
+                Install Moonberry ↓
+              </Button>
+            )
+          }
+        >
           <p>
             Add Moonberry to your home screen for quick access on your phone. Connect to the
             internet to save entries.
           </p>
-          {prompt ? (
-            <Button
-              className="primary"
-              onClick={async () => {
-                await prompt.prompt();
-                await prompt.userChoice;
-                setPrompt(null);
-                setInstall(false);
-              }}
-            >
-              Install Moonberry ↓
-            </Button>
-          ) : (
+          {!prompt && (
             <>
               <h3>iPhone</h3>
               <p>Open in Safari, tap Share, then Add to Home Screen.</p>
@@ -1087,6 +1115,18 @@ function EntryEditor({
   return (
     <Sheet
       close={onClose}
+      footer={
+        <>
+          {error && (
+            <p role="alert" className="error">
+              {error}
+            </p>
+          )}
+          <Button type="submit" form="journal-entry" className="primary" disabled={busy || saving}>
+            {busy ? "Saving…" : saving ? "Syncing…" : "Save entry"}
+          </Button>
+        </>
+      }
       title={
         <>
           <span className={`quick-icon ${event.kind}`}>{icons[event.kind]}</span>
@@ -1097,7 +1137,7 @@ function EntryEditor({
       <p className="sheet-intro">
         {baby} · Local time ({deviceZone()})
       </p>
-      <form className="entry-form" onSubmit={submit}>
+      <form id="journal-entry" className="entry-form" onSubmit={submit}>
         <label>
           {event.kind === "sleep" ? "Fell asleep at" : "Happened at"}
           <Input
@@ -1305,16 +1345,6 @@ function EntryEditor({
             Delete entry
           </Button>
         )}
-        <div className="save-bar">
-          {error && (
-            <p role="alert" className="error">
-              {error}
-            </p>
-          )}
-          <Button type="submit" className="primary" disabled={busy || saving}>
-            {busy ? "Saving…" : saving ? "Syncing…" : "Save entry"}
-          </Button>
-        </div>
       </form>
     </Sheet>
   );
