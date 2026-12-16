@@ -1,18 +1,24 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { env } from "cloudflare:workers";
 
+import { auth } from "#/lib/auth";
 import { readStoredEvent } from "#/lib/events";
-import { parent } from "#/lib/family";
 import { saveEvent } from "#/lib/journal";
 const response = (data: unknown, status = 200) =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
 async function session(request: Request) {
-  const member = await parent(request);
-  const expected = request.headers.get("X-Moonberry-User");
-  if (!member || member.user_id !== expected) return null;
   const childId = request.headers.get("X-Moonberry-Child");
-  if (!childId || !member.children.some((child) => child.id === childId)) return null;
-  return { ...member, childId };
+  const expected = request.headers.get("X-Moonberry-User");
+  if (!expected || !childId) return null;
+  const session = await auth.api.getSession({ headers: request.headers });
+  if (session?.user.id !== expected) return null;
+  // One indexed membership check per page. No need to read siblings or invitations.
+  const member = await env.DB.prepare(
+    "SELECT m.household_id,m.label FROM members m JOIN children c ON c.household_id=m.household_id WHERE m.user_id=? AND c.id=?",
+  )
+    .bind(expected, childId)
+    .first<{ household_id: string; label: string }>();
+  return member ? { ...member, user_id: expected, childId } : null;
 }
 export const Route = createFileRoute("/api/events")({
   server: {
@@ -20,18 +26,45 @@ export const Route = createFileRoute("/api/events")({
       GET: async ({ request }) => {
         const who = await session(request);
         if (!who) return response({ error: "Please sign in" }, 401);
-        const cursor = Number(new URL(request.url).searchParams.get("cursor") || 0);
+        const params = new URL(request.url).searchParams;
+        const cursor = Number(params.get("cursor") || 0);
         if (!Number.isSafeInteger(cursor) || cursor < 0)
           return response({ error: "Invalid cursor" }, 400);
+        // Pair page one with a high-water mark in the same D1 transaction.
+        // Keyset paging never skips rows when a concurrent write changes a page.
+        // After the last page the client reads changes since the original mark.
+        if (params.has("snapshot")) {
+          const after = params.get("after") ?? "";
+          const page = env.DB.prepare(
+            "SELECT id,document FROM journal_events WHERE child_id=? AND id>? ORDER BY id LIMIT 251",
+          ).bind(who.childId, after);
+          const [rows, mark] = await env.DB.batch(
+            after
+              ? [page]
+              : [
+                  page,
+                  env.DB.prepare(
+                    "SELECT COALESCE(MAX(seq),0) AS seq FROM journal_changes WHERE child_id=?",
+                  ).bind(who.childId),
+                ],
+          );
+          const entries = rows.results as { id: string; document: string }[];
+          return response({
+            events: entries.slice(0, 250).map((r) => readStoredEvent(JSON.parse(r.document))),
+            cursor: mark ? Number((mark.results[0] as { seq: number }).seq) : cursor,
+            after: entries.length > 250 ? entries[249].id : null,
+          });
+        }
         const { results } = await env.DB.prepare(
-          "SELECT seq,document FROM journal_changes WHERE child_id=? AND seq > ? ORDER BY seq LIMIT 250",
+          "SELECT seq,document FROM journal_changes WHERE child_id=? AND seq > ? ORDER BY seq LIMIT 251",
         )
           .bind(who.childId, cursor)
           .all<{ seq: number; document: string }>();
+        const changes = results.slice(0, 250);
         return response({
-          events: results.map((r) => readStoredEvent(JSON.parse(r.document))),
-          cursor: results.at(-1)?.seq ?? cursor,
-          more: results.length === 250,
+          events: changes.map((r) => readStoredEvent(JSON.parse(r.document))),
+          cursor: changes.at(-1)?.seq ?? cursor,
+          more: results.length > 250,
         });
       },
       POST: async ({ request }) => {

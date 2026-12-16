@@ -12,9 +12,11 @@ Use the pinned pnpm and Node versions in `package.json`.
 4. `node scripts/provision-parent.mjs yourname@example.com --local`
 5. `pnpm dev`
 
+The project uses its pinned Cloudflare CLI (`cf`) and Vite plugin 2. Local D1 data is stored in `.cloudflare/state`. Existing `.wrangler/state` files are left alone. If upgrading a local checkout, run steps 3 and 4 for the new local database. These steps leave production unchanged.
+
 Open `http://localhost:3000`. Sign in with your email and `LOCAL_PARENT_PASSWORD` from the ignored .env. The provisioning script creates a personal account or converts the legacy login, retaining the old internal ID for journal history. It revokes shared sessions and cancels pending invitations on conversion. Rerunning it preserves existing personal credentials.
 
-Each household has an owner, an optional invited parent and one or more child journals. Both parents can read and edit all of their household's journals. Use Add child to create a separate journal, the child selector to switch, and the avatar to rename the selected child or invite a parent. Invitations expire after 24 hours and work once. Replacing or cancelling an invitation invalidates it. Other households cannot access these journals. Treat exported CSV files and any app connections you authorize as separate disclosures.
+Each household has an owner, an optional invited parent and one or more child journals. Both parents can read and edit all of their household's journals. Use the child selector to switch journals and the age pencil to edit the current child. Tap the avatar for Settings. Under Children you can edit any profile or add a journal. Household shows caregivers and owner-managed invitations. My account contains your journal name, password, connected apps and sign-out. Invitations expire after 24 hours and work once. Replacing or cancelling an invitation invalidates it. Other households cannot access these journals. Treat exported CSV files and any app connections you authorize as separate disclosures.
 
 For an unrelated family, provision a separate owner with `node scripts/provision-parent.mjs anothername@example.com --local --new-household` (or use `--remote` for production). Choose a unique username before the @. The temporary password is written to a private file at the printed path. Deliver it securely, then remove the file and have the owner change their password. Public registration remains closed.
 
@@ -22,27 +24,44 @@ Migration 0003 assigns all existing data, including historical revisions, to the
 
 Milk defaults to mL. Daily volume includes measured bottles, with old unspecified bottles kept separate from breast milk and formula. Nursing sessions are counted without assuming a volume. A combined diaper counts once and adds one pee and one poo. Reports plot the selected child's filtered weights in chronological order, converting kg and g to grams.
 
+## Live updates
+
+D1 holds the journal and its revision history. A visible page opens a same-origin WebSocket through the Worker. The Worker checks the session and chooses the household's SQLite-backed Durable Object. The object uses WebSocket hibernation, stores no journal rows and only broadcasts `journal` or `family` after a write. Each browser reads the changes through the normal authenticated API. Connected app writes use the same notification path.
+
+[PartySocket](https://github.com/cloudflare/partykit/blob/main/packages/partysocket/README.md) reconnects the socket. The browser checks for missed changes on connection and every five minutes while connected, falling back to 30 seconds when disconnected. Hidden pages close their sockets and stop polling. A dropped notification can wait until the next check. Saves still require a network connection.
+
+The initial snapshot reads current entries in indexed ID order, including deleted entries needed to reconstruct sleep. Its first page records a change cursor in the same D1 transaction. After a multi-page load the browser replays edits since that cursor. Older clients can still read the change feed from zero. Startup work scales with the number of entries in the selected journal. Sleep overlap validation also reads that journal on sleep saves.
+
+For two continuously visible, connected tabs, scheduled checks total 1,152 Worker requests per day (two endpoints every five minutes per tab), down from 11,520. This excludes startup, writes, event-driven refreshes, reconnects, authentication and other traffic. See [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/), [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/) and [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/). The `LiveRoom` export in `cloudflare.config.ts` declares the Durable Object lifecycle. The Worker uses the same-script export to address each household.
+
 ## Deployment
 
-The Cloudflare account was verified on Workers Free on October 31, 2026. This application uses one Worker, one D1 database and one Workers KV namespace, with no R2, paid plan, AI, analytics or purchased domain. It uses the existing `workers.dev` address. Free-plan quotas are shared with the account's other projects. Requests can fail when quotas are reached; do not upgrade the account to avoid that without reviewing costs.
+Run `pnpm run deploy` to release Moonberry. Authenticate with `pnpm exec cf auth login` if needed.
 
-The tracked `wrangler.jsonc` binds `DB` to the Moonberry database. Authenticate with `pnpm wrangler login` if needed, then run:
+1. Run type checking, lint, formatting checks, tests and the production build.
+2. Run `cf deploy --prebuilt --dry-run --no-provision` and check the required secret names with `cf workers secrets list`.
+3. Apply pending remote D1 migrations using the `DB` binding.
+4. Publish the same checked build with `cf deploy --prebuilt --no-provision`. This includes static assets and the Durable Object lifecycle declaration.
 
-1. `pnpm db:migrate:remote`
-2. `node scripts/upload-secrets.mjs`
-3. Set `RESEND_API_KEY` and `RESEND_FROM` (a verified sender) in the ignored `.env` and run `node scripts/upload-mail.mjs`. If delivery fails, the owner can open an email draft or copy the private link. Local development uses the draft by default.
-4. `pnpm run deploy`
-5. For initial setup, run `node scripts/provision-parent.mjs yourname@example.com --remote` with the same personal email as local setup. Use Set or reset password on the login page or sign in with the generated PARENT_PASSWORD. Reset links expire in 30 minutes and a successful reset signs out existing sessions.
+Use `pnpm run deploy --dry-run` for steps 1 and 2 plus a read-only list of pending production migrations. It needs Cloudflare access to check secret names and migration history. It does not check secret values, apply migrations or publish a Worker. A failed step stops the release. D1 and Worker deployments are separate operations, so keep migrations compatible with the running Worker if publishing fails.
 
-The secrets helper streams `BETTER_AUTH_SECRET` and the production `BETTER_AUTH_URL` to `wrangler secret bulk` through stdin without printing them. It reads the generated local `.env`. It does not change billing or the local development URL. Review the production origin constant in the helper if deploying to another account/hostname.
+For automation, use the pinned CLI through `pnpm exec cf`. Run `pnpm exec cf cli search "list worker secrets"` for command discovery and `pnpm exec cf schema workers secrets list` to inspect the API request. Use generic descriptions in searches. The local setup uses `cf d1 raw --local` for SQL. The CLI targets the remote API when `--local` is omitted, so use the package scripts for migrations.
 
-Local and production databases are separate. Historical PostgreSQL starter migrations in `drizzle/` are retained and are not applied to D1. New D1 migrations live in `migrations/`; use Wrangler rather than applying the old PostgreSQL migrations.
+The tracked `cloudflare.config.ts` defines the Worker, D1 database, OAuth KV namespace, live Durable Object and required secret names. Keep secret values out of Git. Free-plan quotas are shared with other projects on the account.
+
+### First-time setup and secret rotation
+
+- Run `node scripts/upload-secrets.mjs` to upload `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` from the setup helper. Check the production origin in the helper before targeting a different hostname. Routine releases preserve existing secrets.
+- For email delivery, set `RESEND_API_KEY` and `RESEND_FROM` in the ignored `.env` and run `node scripts/upload-mail.mjs`. Without delivery, invitations support a private link and email draft. Password reset emails require delivery.
+- After the first release, run `node scripts/provision-parent.mjs yourname@example.com --remote` with the same personal email as local setup. Use Set or reset password on the login page or sign in with the generated PARENT_PASSWORD.
+
+Local and production databases are separate. Historical PostgreSQL starter migrations in `drizzle/` are retained and are not applied to D1. New D1 migrations live in `migrations/`; run the D1 migration scripts with an explicit local or remote target.
 
 ## Connect ChatGPT or Codex
 
-The Worker serves Streamable HTTP at `/mcp`. Each OAuth connection belongs to one parent and one selected child. Read access includes the full journal, including notes. Only authorize a client you trust with that data. Disconnect it under **Household settings > Connected apps**. Disconnecting blocks future requests. It cannot recall data the client has already received.
+The Worker serves Streamable HTTP at `/mcp`. Each OAuth connection belongs to one parent and one selected child. Read access includes the full journal, including notes. Only authorize a client you trust with that data. Disconnect it under **Settings > My account > Connected apps**. Disconnecting blocks future requests. It cannot recall data the client has already received.
 
-For local testing, run migrations through 0004 and start the app on `http://localhost:3000`. For remote use, follow the deployment steps above, including the 0003 migration precautions. Apply 0004 before deploying. Set `BETTER_AUTH_URL` to the exact public origin. The Worker needs a dedicated `OAUTH_KV` namespace for OAuth state. The production namespace ID is pinned in `wrangler.jsonc`. Local development uses emulated storage. For another deployment, create a separate namespace and update its ID before deploying.
+For local testing, run migrations through 0004 and start the app on `http://localhost:3000`. For remote use, follow the deployment steps above, including the 0003 migration precautions. Apply 0004 before deploying. Set `BETTER_AUTH_URL` to the exact public origin. The Worker needs a dedicated `OAUTH_KV` namespace for OAuth state. The production namespace ID is pinned in `cloudflare.config.ts`. Local development uses emulated storage. For another deployment, create a separate namespace and update its ID before deploying.
 
 ### Codex
 

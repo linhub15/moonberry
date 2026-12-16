@@ -65,6 +65,7 @@ export async function serve(request: Request, auth: OAuthResourceAuth, access: A
   const member = await memberFor(auth.userId);
   const child = member?.children.find((c) => c.id === access.childId);
   if (!child || !member) return new Response(null, { status: 403 });
+  const household_id = member.household_id;
   const birthdate = child.birthdate;
   const childName = child.name,
     caregiver = member.label,
@@ -339,7 +340,7 @@ export async function serve(request: Request, auth: OAuthResourceAuth, access: A
     if (!canWrite || !(await active(access, userId, true)))
       throw new InputError("Write access is unavailable. Check Connected apps.");
     const response = await saveEvent(
-      { childId: access.childId, user_id: userId, label: caregiver },
+      { household_id, childId: access.childId, user_id: userId, label: caregiver },
       { event, expectedRevision: previous?.revision ?? 0 },
       true,
     );

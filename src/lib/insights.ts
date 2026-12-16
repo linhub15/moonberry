@@ -44,7 +44,8 @@ export function insights(events: CareEvent[], now: number, birth: number) {
       from,
       to,
       partial: to - from < span,
-      averageMilk: measured.length ? Math.round(volume / measured.length) : null,
+      // Use the full window even when the birthdate cuts the first period short.
+      milkPerHour: measured.length ? volume / (span / hour) : null,
       sleep,
       longest,
       wakes,

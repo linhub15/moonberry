@@ -489,7 +489,9 @@ small,
   bottom: calc(16px + env(safe-area-inset-bottom));
   display: flex;
   width: min(240px, calc(100% - 32px));
-  padding: 6px;
+  --nav-spacing: 6px;
+  padding: var(--nav-spacing);
+  gap: var(--nav-spacing);
   border-radius: 100px;
   background: color-mix(in srgb, var(--surface) 93%, transparent);
   backdrop-filter: blur(20px);
@@ -502,7 +504,7 @@ small,
   flex: 1;
   display: grid;
   place-items: center;
-  min-height: 48px;
+  min-height: 44px;
   border-radius: 60px;
   color: var(--muted);
 }
@@ -1035,13 +1037,6 @@ summary {
   .filter-grid {
     grid-template-columns: minmax(0, 1fr);
   }
-  .add-child {
-    justify-content: center;
-    min-width: 44px;
-  }
-  .add-child span {
-    display: none;
-  }
 }
 @media (max-height: 740px) and (max-width: 600px) {
   .app-header {
@@ -1162,4 +1157,152 @@ summary {
     transition: none;
     transform: none;
   }
+}
+
+.guide-link {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 8px;
+  padding: 12px 8px;
+  margin-top: 8px;
+  color: var(--purple);
+  font-weight: 800;
+  font-size: 15px;
+  white-space: nowrap;
+}
+.guide-link span {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 14px;
+  text-align: right;
+  white-space: normal;
+}
+.guide {
+  display: grid;
+  gap: 12px;
+  line-height: 1.5;
+  font-size: 15px;
+}
+.guide article,
+.guide aside {
+  background: var(--surface);
+  border-radius: 18px;
+  padding: 16px 16px 8px;
+  border: 1px solid var(--line);
+}
+.guide h3 {
+  font-size: 17px;
+  font-weight: 850;
+}
+.guide strong {
+  color: var(--purple);
+}
+.guide p {
+  margin-top: 6px;
+}
+.guide .guide-review,
+.guide-link .guide-review {
+  color: light-dark(#8b4a10, #ffca89);
+  font-weight: 750;
+}
+.guide-refs {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 16px;
+  margin-top: 5px;
+}
+.guide a {
+  display: inline-flex;
+  align-items: center;
+  color: var(--purple);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-weight: 700;
+}
+.guide-refs a {
+  min-height: 38px;
+  font-size: 14px;
+}
+.guide table {
+  width: 100%;
+  margin-block: 12px;
+  text-align: center;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.guide th,
+.guide td {
+  border-bottom: 1px solid var(--line);
+  padding: 4px 1px;
+  vertical-align: bottom;
+}
+
+.settings-back {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-inline: -12px -6px;
+  color: var(--purple);
+  border-radius: 50%;
+}
+.sheet .settings-label {
+  font-size: 14px;
+  color: var(--muted);
+  font-weight: 750;
+  margin: 18px 4px 7px;
+}
+.settings-list {
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  overflow: hidden;
+}
+.settings-list > * {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 52px;
+  gap: 12px;
+  padding: 13px 15px;
+  text-align: left;
+  font-size: 16px;
+  font-weight: 750;
+}
+.settings-list > * + * {
+  border-top: 1px solid var(--line);
+}
+.settings-list span {
+  flex: 1;
+  min-width: 0;
+}
+.settings-list small {
+  display: block;
+  font-weight: 550;
+  margin-top: 2px;
+}
+.settings-list svg {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+.settings-list svg:last-child {
+  width: 17px;
+  color: var(--muted);
+}
+.settings-list > :not(.danger) svg:first-child,
+.settings-add {
+  color: var(--purple);
+}
+.settings-list :is(button, a):is(:hover, :focus-visible),
+.settings-back:hover {
+  background: var(--soft);
+}
+.settings-list :focus-visible {
+  outline-offset: -3px;
+}
+.cancel-invite {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }

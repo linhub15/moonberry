@@ -1,12 +1,13 @@
-import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { chmodSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, readFileSync, writeFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { runMain } from "cf";
 import { parse } from "dotenv";
 
 import { hashPassword } from "../src/lib/password.ts";
+import { databaseArgs } from "./cloudflare.mjs";
 
 const [email, target, mode] = process.argv.slice(2);
 if (!/^[a-z0-9_.+-]+@[a-z0-9.-]+\.[a-z]+$/.test(email) || !["--local", "--remote"].includes(target))
@@ -61,22 +62,9 @@ ON CONFLICT(id) DO UPDATE SET password=excluded.password,updated_at=excluded.upd
 UPDATE members SET label='${username}' WHERE user_id='admin' AND label='Admin' AND EXISTS(SELECT 1 FROM user WHERE id='admin' AND email='admin@moonberry.invalid');
 UPDATE user SET username='${username}',display_username='${username}',name='${username}',email='${email}',email_verified=0,updated_at=${now} WHERE id='admin' AND email='admin@moonberry.invalid';
 `;
-const dir = mkdtempSync(join(tmpdir(), "moonberry-parent-"));
-try {
-  const file = join(dir, "setup.sql");
-  writeFileSync(file, sql, { mode: 0o600 });
-  const result = spawnSync(
-    "./node_modules/.bin/wrangler",
-    ["d1", "execute", "moonberry", target, "--file", file, "--yes"],
-    { encoding: "utf8" },
-  );
-  if (result.status !== 0)
-    throw new Error("Parent setup failed. Check D1 access and email uniqueness.");
-  if (newHousehold) {
-    const path = join(mkdtempSync(join(tmpdir(), "moonberry-credentials-")), "password");
-    writeFileSync(path, password, { mode: 0o600 });
-    console.log("New household created. Temporary password saved at", path);
-  } else console.log("Parent setup completed. Existing personal accounts are preserved.");
-} finally {
-  rmSync(dir, { recursive: true, force: true });
-}
+await runMain(["d1", "raw", ...databaseArgs(target), "--sql", sql, "--quiet"]);
+if (newHousehold) {
+  const path = join(mkdtempSync(join(tmpdir(), "moonberry-credentials-")), "password");
+  writeFileSync(path, password, { mode: 0o600 });
+  console.log("New household created. Temporary password saved at", path);
+} else console.log("Parent setup completed. Existing personal accounts are preserved.");

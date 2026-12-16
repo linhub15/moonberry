@@ -3,9 +3,10 @@ import { env } from "cloudflare:workers";
 
 import { overlappingSleep, readStoredEvent, validateDraft, type CareEvent } from "./events";
 import { reply as response } from "./family";
+import { notify } from "./realtime";
 
 export async function saveEvent(
-  who: { childId: string; user_id: string; label: string },
+  who: { household_id: string; childId: string; user_id: string; label: string },
   body: { event: unknown; expectedRevision: number },
   viaMcp = false,
 ) {
@@ -110,5 +111,6 @@ export async function saveEvent(
           .run();
   if (write.meta.changes === 0)
     return response({ error: "This entry changed on another phone. Refresh and review it." }, 409);
+  notify(who.household_id, "journal");
   return response({ event });
 }

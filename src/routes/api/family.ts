@@ -5,6 +5,7 @@ import { babyAge, genders } from "#/lib/child";
 import { parent, reply } from "#/lib/family";
 import { sendMail } from "#/lib/mail";
 import { hashPassword } from "#/lib/password";
+import { notify } from "#/lib/realtime";
 import { localDate, namedZone } from "#/lib/time";
 
 const clean = (value: unknown) => (typeof value === "string" ? value.trim() : "");
@@ -30,7 +31,8 @@ async function accept(body: Record<string, unknown>) {
   const match = env.DB.prepare(
     "SELECT id FROM households WHERE invite_hash=? AND invite_email=? AND expires>?",
   );
-  if (!(await match.bind(hash, email, Date.now()).first())) return invalid();
+  const invited = await match.bind(hash, email, Date.now()).first<{ id: string }>();
+  if (!invited) return invalid();
   const credential = await hashPassword(password);
   const id = crypto.randomUUID();
   const now = Date.now();
@@ -60,6 +62,7 @@ async function accept(body: Record<string, unknown>) {
       "UPDATE households SET invite_hash=NULL,invite_email=NULL,expires=NULL WHERE id=(SELECT household_id FROM members WHERE user_id=?) AND EXISTS(SELECT 1 FROM members WHERE user_id=?)",
     ).bind(id, id),
   ]);
+  if (created.meta.changes) notify(invited.id, "family");
   return created.meta.changes ? reply({ ok: true }) : invalid();
 }
 async function invite(email: string, householdId: string) {
@@ -77,6 +80,7 @@ async function invite(email: string, householdId: string) {
       { error: "Check household membership or wait one minute before sending another invite." },
       429,
     );
+  notify(householdId, "family");
   const link = new URL("/login", env.BETTER_AUTH_URL);
   link.hash = token;
   const message =
@@ -117,16 +121,29 @@ export const Route = createFileRoute("/api/family")({
         const member = await parent(request);
         if (!member || member.user_id !== body.userId)
           return reply({ error: "Sign in again." }, 403);
-        if (body.action === "profile" || body.action === "addChild") {
+        if (body.action === "account") {
+          const label = clean(body.label);
+          if (!label || label.length > 60) return reply({ error: "Enter your name." }, 400);
+          await env.DB.prepare("UPDATE members SET label=? WHERE user_id=?")
+            .bind(label, member.user_id)
+            .run();
+          notify(member.household_id, "family");
+          return reply({ label });
+        }
+        // Keep the combined profile action for installed clients during rollout.
+        const combined = body.action === "profile";
+        if (combined || body.action === "editChild" || body.action === "addChild") {
           const name = clean(body.child);
           const label = clean(body.label);
           if (!name || name.length > 60) return reply({ error: "Enter a child's name." }, 400);
           const adding = body.action === "addChild";
           const id = adding ? crypto.randomUUID() : clean(body.childId);
-          if (!adding && (!label || label.length > 60 || !member.children.some((c) => c.id === id)))
+          if (combined && (!label || label.length > 60))
             return reply({ error: "Check both names and the selected child." }, 400);
           // Older clients only send names. Preserve their child's other fields.
           const current = member.children.find((c) => c.id === id);
+          if (!adding && !current)
+            return reply({ error: "Choose a child in your household." }, 400);
           const {
             birthdate: rawDate = current?.birthdate ?? null,
             gender: rawGender = current?.gender ?? null,
@@ -153,10 +170,11 @@ export const Route = createFileRoute("/api/family")({
                 .run();
           if (!result.meta.changes)
             return reply({ error: "Choose a distinct name for each child." }, 409);
-          if (!adding)
+          if (combined)
             await env.DB.prepare("UPDATE members SET label=? WHERE user_id=?")
               .bind(label, member.user_id)
               .run();
+          notify(member.household_id, "family");
           return reply({ child: { id, name, birthdate, gender } });
         }
         if (member.role !== "owner") return reply({}, 403);
@@ -166,6 +184,7 @@ export const Route = createFileRoute("/api/family")({
           )
             .bind(member.household_id)
             .run();
+          notify(member.household_id, "family");
           return reply({ ok: true });
         }
         if (body.action === "invite")

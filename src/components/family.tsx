@@ -1,15 +1,28 @@
 import { Button } from "@base-ui/react/button";
 import { Input } from "@base-ui/react/input";
+import {
+  Baby,
+  ChevronLeft,
+  ChevronRight,
+  CircleUserRound,
+  Plus,
+  UsersRound,
+  LogOut,
+  ExternalLink,
+} from "lucide-react";
 import moment from "moment-timezone";
 import { useState } from "react";
 
 import { authClient } from "#/lib/auth_client";
-import { genders, type Child } from "#/lib/child";
+import { babyAge, genders, type Child } from "#/lib/child";
+
+import { Sheet } from "./controls";
 export type Member = {
   user_id: string;
   role: string;
   label: string;
   children: Child[];
+  owner: string;
   partner: string | null;
   invited: string | null;
 };
@@ -67,30 +80,60 @@ function ChildFields({ child }: { child?: Child }) {
   );
 }
 
+export type SettingsPage = "menu" | "add" | "people" | "account" | { childId: string };
+
 export function FamilySettings({
   member,
-  child,
+  currentId,
+  page,
+  navigate,
   select,
-  adding,
   update,
   close,
+  logout,
 }: {
   member: Member;
-  child: Member["children"][number];
+  currentId: string;
+  page: SettingsPage;
+  navigate: (page: SettingsPage) => void;
   select: (id: string) => void;
-  adding: boolean;
   update: (member: Member) => void;
   close: () => void;
+  logout: () => Promise<void>;
 }) {
+  const { data: session } = authClient.useSession();
+  const child =
+    typeof page === "object" ? member.children.find((c) => c.id === page.childId) : undefined;
+  const owner = member.role === "owner";
+  const people = member.partner
+    ? "2 caregivers"
+    : member.invited
+      ? "Invitation pending"
+      : "1 caregiver";
+  const title =
+    typeof page === "object"
+      ? "Child profile"
+      : { menu: "Settings", add: "Add a child", people: "Household", account: "My account" }[page];
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [draft, setDraft] = useState("");
   const [link, setLink] = useState("");
-  async function submit(action: string, form: HTMLFormElement) {
+  function go(next: SettingsPage) {
+    setMessage("");
+    navigate(next);
+  }
+  async function submit(
+    action: "account" | "editChild" | "addChild" | "password" | "cancel" | "invite" | "logout",
+    form?: HTMLFormElement,
+  ) {
     setBusy(true);
     setMessage("");
     const fields = Object.fromEntries(new FormData(form));
     try {
+      if (action === "logout") {
+        await logout();
+        return;
+      }
       if (action === "password") {
         const result = await authClient.changePassword({
           currentPassword: String(fields.current),
@@ -98,25 +141,32 @@ export function FamilySettings({
           revokeOtherSessions: true,
         });
         if (result.error) throw new Error("Check your current password and try again.");
-        form.reset();
+        form?.reset();
         setMessage("Password changed. Other devices were signed out.");
         return;
       }
       const result = await familyAction(action, { ...fields, userId: member.user_id });
-      if (action === "profile" || action === "addChild") {
+      if (action === "account") {
+        update({ ...member, label: result.label });
+        setMessage("Name saved for new entries.");
+        return;
+      }
+      if (action === "editChild" || action === "addChild") {
         update({
           ...member,
-          label: action === "profile" ? String(fields.label).trim() : member.label,
           children:
             action === "addChild"
               ? [...member.children, result.child]
-              : member.children.map((c) => (c.id === child.id ? result.child : c)),
+              : member.children.map((c) => (c.id === result.child.id ? result.child : c)),
         });
-        select(result.child.id);
+        if (action === "addChild") select(result.child.id);
         close();
         return;
       }
-      update({ ...member, invited: action === "invite" ? String(fields.email) : null });
+      update({
+        ...member,
+        invited: action === "invite" ? String(fields.email).trim().toLowerCase() : null,
+      });
       setDraft(result.draft || "");
       setLink(result.link || "");
       setMessage(
@@ -133,87 +183,175 @@ export function FamilySettings({
     }
   }
   return (
-    <>
-      <p>
-        Each child has a separate journal. Both parents can view and edit every journal. Other
-        households have no access. Only authorize apps you trust.
-      </p>
-      {adding ? (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void submit("addChild", e.currentTarget);
-          }}
-        >
-          <ChildFields />
-          <Button type="submit" className="primary" disabled={busy}>
-            Add child and open journal
-          </Button>
-        </form>
-      ) : (
+    <Sheet
+      title={
         <>
+          {page !== "menu" && (
+            <Button
+              className="settings-back"
+              aria-label="Back to settings"
+              disabled={busy}
+              onClick={() => go("menu")}
+            >
+              <ChevronLeft size={22} />
+            </Button>
+          )}
+          {title}
+        </>
+      }
+      close={close}
+      dismissible={page === "menu"}
+    >
+      {page === "menu" && (
+        <>
+          <h3 className="settings-label">Children</h3>
+          <div className="settings-list">
+            {member.children.map((c) => (
+              <Button key={c.id} onClick={() => go({ childId: c.id })}>
+                <Baby />
+                <span>
+                  {c.name}
+                  <small>
+                    {babyAge(c.birthdate, moment().format("YYYY-MM-DD")) ?? "Add birthdate"}
+                    {c.id === currentId ? " · Current journal" : ""}
+                  </small>
+                </span>
+                <ChevronRight />
+              </Button>
+            ))}
+            <Button className="settings-add" onClick={() => go("add")}>
+              <Plus />
+              <span>Add child</span>
+            </Button>
+          </div>
+          <h3 className="settings-label">People &amp; account</h3>
+          <div className="settings-list">
+            <Button onClick={() => go("people")}>
+              <UsersRound />
+              <span>
+                Household
+                <small>
+                  {people}
+                  {owner && !member.partner && !member.invited ? " · Invite a parent" : ""}
+                </small>
+              </span>
+              <ChevronRight />
+            </Button>
+            <Button onClick={() => go("account")}>
+              <CircleUserRound />
+              <span>
+                My account<small>{member.label} · Name, password &amp; apps</small>
+              </span>
+              <ChevronRight />
+            </Button>
+          </div>
+        </>
+      )}
+      {(child || page === "add") && (
+        <>
+          <p>
+            {child
+              ? "Changes are visible to everyone in your household."
+              : "Each child has a separate journal shared with your household."}
+          </p>
+          <form
+            key={child?.id ?? "add"}
+            onSubmit={(e) => {
+              e.preventDefault();
+              void submit(child ? "editChild" : "addChild", e.currentTarget);
+            }}
+          >
+            {child && <input type="hidden" name="childId" value={child.id} />}
+            <ChildFields child={child} />
+            <Button className="primary" type="submit" disabled={busy}>
+              {child ? "Save profile" : "Add child and open journal"}
+            </Button>
+          </form>
+        </>
+      )}
+      {page === "people" && (
+        <>
+          <p>
+            Both caregivers can view and edit every journal, including children added later. The
+            owner manages invitations.
+          </p>
+          <div className="settings-list">
+            <div>
+              <CircleUserRound />
+              <span>
+                {owner ? member.label : member.owner}
+                <small>Owner{owner ? " · You" : ""}</small>
+              </span>
+            </div>
+            {member.partner && (
+              <div>
+                <CircleUserRound />
+                <span>
+                  {owner ? member.partner : member.label}
+                  <small>Parent{!owner ? " · You" : ""}</small>
+                </span>
+              </div>
+            )}
+          </div>
+          {owner && !member.partner && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void submit("invite", e.currentTarget);
+              }}
+            >
+              <h3>{member.invited ? "Invitation pending" : "Invite a parent"}</h3>
+              <p className="small">Each link works once and expires in 24 hours.</p>
+              <label>
+                Parent's email
+                <Input name="email" type="email" required defaultValue={member.invited || ""} />
+              </label>
+              <Button type="submit" className="primary" disabled={busy}>
+                {member.invited ? "Replace invitation" : "Invite by email"}
+              </Button>
+              {member.invited && (
+                <Button
+                  className="text-button cancel-invite"
+                  type="button"
+                  disabled={busy}
+                  onClick={(e) => void submit("cancel", e.currentTarget.form!)}
+                >
+                  Cancel invitation for {member.invited}
+                </Button>
+              )}
+              {draft && member.invited && (
+                <>
+                  <a className="primary" href={draft}>
+                    Open email draft
+                  </a>
+                  <label>
+                    Private invitation link
+                    <Input readOnly value={link} onFocus={(e) => e.target.select()} />
+                  </label>
+                </>
+              )}
+            </form>
+          )}
+        </>
+      )}
+      {page === "account" && (
+        <>
+          <p>{session?.user.email}</p>
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              void submit("profile", e.currentTarget);
+              void submit("account", e.currentTarget);
             }}
           >
             <label>
               Your name
-              <Input required maxLength={60} name="label" defaultValue={member.label} />
+              <Input name="label" required maxLength={60} defaultValue={member.label} />
+              <small>Shown on new entries for every child.</small>
             </label>
-            <input type="hidden" name="childId" value={child.id} />
-            <ChildFields child={child} key={child.id} />
-            <Button type="submit" className="primary" disabled={busy}>
-              Save settings
+            <Button className="primary" type="submit" disabled={busy}>
+              Save name
             </Button>
           </form>
-          {member.role === "owner" &&
-            (member.partner ? (
-              <p>Sharing with {member.partner}</p>
-            ) : (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void submit("invite", e.currentTarget);
-                }}
-              >
-                <h3>Invite a parent</h3>
-                <p className="small">
-                  They can view and edit every child's journal, including children added later. Each
-                  link works once and expires in 24 hours.
-                </p>
-                <label>
-                  Parent's email
-                  <Input name="email" type="email" required defaultValue={member.invited || ""} />
-                </label>
-                <Button type="submit" className="primary" disabled={busy}>
-                  {member.invited ? "Replace invitation" : "Invite by email"}
-                </Button>
-                {member.invited && (
-                  <Button
-                    className="text-button"
-                    type="button"
-                    disabled={busy}
-                    onClick={(e) => void submit("cancel", e.currentTarget.form!)}
-                  >
-                    Cancel invitation for {member.invited}
-                  </Button>
-                )}
-                {draft && member.invited && (
-                  <>
-                    <a className="primary" href={draft}>
-                      Open email draft
-                    </a>
-                    <label>
-                      Private invitation link
-                      <Input readOnly value={link} onFocus={(e) => e.target.select()} />
-                    </label>
-                  </>
-                )}
-              </form>
-            ))}
-
           <details>
             <summary>Change password</summary>
             <form
@@ -242,9 +380,20 @@ export function FamilySettings({
               </Button>
             </form>
           </details>
+          <div className="settings-list">
+            <a href="/connections">
+              <ExternalLink />
+              <span>Connected apps</span>
+              <ChevronRight />
+            </a>
+            <Button className="danger" disabled={busy} onClick={() => void submit("logout")}>
+              <LogOut />
+              <span>Sign out of this device</span>
+            </Button>
+          </div>
         </>
       )}
       {message && <p role="status">{message}</p>}
-    </>
+    </Sheet>
   );
 }

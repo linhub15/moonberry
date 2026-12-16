@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { CareEvent } from "#/lib/events";
+import { journalSignal } from "#/lib/live-client";
 import { emptyState, readLocal, writeLocal } from "#/lib/local-store";
 import type { LocalState } from "#/lib/local-store";
+import { pullJournal } from "#/lib/pull-journal";
 export function useJournal(userId: string, childId: string) {
   const [state, setState] = useState<LocalState>(emptyState);
   const ref = useRef(state);
   const lock = useRef(false);
+  const queued = useRef(false);
+  const [receivedAt, setReceivedAt] = useState(0);
   const ready = useRef(false);
   const [loaded, setLoaded] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -16,19 +20,19 @@ export function useJournal(userId: string, childId: string) {
       if (userId === "admin" && childId === "original" && ref.current.pending.length)
         await writeLocal(next.pending.length ? next : emptyState());
       ref.current = next;
+      setReceivedAt(Date.now());
       setState(next);
     },
     [userId, childId],
   );
   const sync = useCallback(async () => {
-    if (
-      !ready.current ||
-      lock.current ||
-      !navigator.onLine ||
-      document.visibilityState !== "visible"
-    )
+    if (!ready.current || !navigator.onLine || document.visibilityState !== "visible") return;
+    if (lock.current) {
+      queued.current = true;
       return;
+    }
     lock.current = true;
+    queued.current = false;
     setSyncing(true);
     try {
       for (const item of ref.current.pending) {
@@ -69,29 +73,23 @@ export function useJournal(userId: string, childId: string) {
           pending: ref.current.pending.filter((p) => p.event.id !== item.event.id),
         });
       }
-      let more = true;
-      while (more) {
-        const response = await fetch(`/api/events?cursor=${ref.current.cursor}`, {
+      const next = await pullJournal(ref.current, async (query) => {
+        const response = await fetch("/api/events?" + query, {
           headers: { "X-Moonberry-User": userId, "X-Moonberry-Child": childId },
         });
-        if (response.status === 401) {
-          window.location.replace("/login");
-          return;
-        }
-        if (!response.ok) throw new Error("Unable to refresh. Reconnect and tap Sync.");
-        const result = await response.json();
-        const map = new Map(ref.current.events.map((e) => [e.id, e]));
-        for (const e of result.events as CareEvent[])
-          if (!ref.current.pending.some((p) => p.event.id === e.id)) map.set(e.id, e);
-        await commit({ ...ref.current, events: [...map.values()], cursor: result.cursor });
-        more = result.more;
-      }
+        if (response.status === 401) window.location.replace("/login");
+        if (!response.ok) throw new Error("Refresh failed");
+        return response.json();
+      });
+      if (next !== ref.current) await commit(next);
+      setLoaded(true);
       setError("");
     } catch {
       setError("Unable to refresh. Reconnect and tap Sync.");
     } finally {
       lock.current = false;
       setSyncing(false);
+      if (queued.current) void sync();
     }
   }, [commit, userId, childId]);
   useEffect(() => {
@@ -106,21 +104,17 @@ export function useJournal(userId: string, childId: string) {
         ref.current = saved;
         setState(saved);
         ready.current = true;
-        setLoaded(true);
         void sync();
       })
       .catch(() => {
         setError("Local storage is unavailable. Enable browser storage before logging.");
       });
-    const interval = window.setInterval(() => void sync(), 30000);
     const refresh = () => void sync();
-    window.addEventListener("online", refresh);
-    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener(journalSignal, refresh);
     return () => {
       alive = false;
-      window.clearInterval(interval);
-      window.removeEventListener("online", refresh);
-      document.removeEventListener("visibilitychange", refresh);
+      ready.current = false;
+      window.removeEventListener(journalSignal, refresh);
     };
   }, [sync, userId, childId]);
   async function save(event: CareEvent) {
@@ -169,5 +163,5 @@ export function useJournal(userId: string, childId: string) {
     });
     void sync();
   }
-  return { ...state, loaded, syncing, error, save, sync, discard };
+  return { ...state, receivedAt, loaded, syncing, error, save, sync, discard };
 }

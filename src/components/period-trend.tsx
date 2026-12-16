@@ -48,7 +48,7 @@ export function PeriodTrend({
   const sleep = kind === "sleep";
   const peak = Math.max(1, ...periods.map((p) => (food ? p.milk : p.diapers)));
   const headers = food
-    ? ["Feeds", "Milk", "Avg/feed"]
+    ? ["Feeds", "Milk", "Avg (mL/h)"]
     : sleep
       ? ["Asleep", "Longest", "Wakes"]
       : ["Diapers", "Pee", "Poo"];
@@ -92,8 +92,8 @@ export function PeriodTrend({
               {food ? (
                 <>
                   <td>{p.feeds}</td>
-                  <td>{p.averageMilk === null ? "N/A" : p.milk + " mL"}</td>
-                  <td>{p.averageMilk === null ? "N/A" : p.averageMilk + " mL"}</td>
+                  <td>{p.milkPerHour === null ? "N/A" : p.milk + " mL"}</td>
+                  <td>{p.milkPerHour === null ? "N/A" : p.milkPerHour.toFixed(1)}</td>
                 </>
               ) : sleep ? (
                 <>
@@ -128,9 +128,10 @@ export function PeriodTrend({
       </table>
       {food ? (
         <p className="small">
-          Average uses measured milk only. Last 24h · Breast milk {last24.breast} mL · Formula{" "}
-          {last24.formula} mL{last24.unspecified > 0 && ` · Other milk ${last24.unspecified} mL`} ·
-          Nursing {last24.nursing}
+          Hourly average is measured milk divided by 24. Last 24h · Breast milk {last24.breast} mL ·
+          Formula {last24.formula} mL
+          {last24.unspecified > 0 && ` · Other milk ${last24.unspecified} mL`} · Nursing{" "}
+          {last24.nursing}
         </p>
       ) : sleep ? (
         <p className="small">

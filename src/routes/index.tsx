@@ -20,16 +20,17 @@ import {
   Sun,
   SlidersHorizontal,
   ToyBrick,
-  UserRoundPlus,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
+import { AgeGuide } from "#/components/age-guide";
 import { Dropdown, Sheet } from "#/components/controls";
-import { FamilySettings, type Member } from "#/components/family";
+import { FamilySettings, type Member, type SettingsPage } from "#/components/family";
 import { PeriodTrend } from "#/components/period-trend";
 import { useInstall } from "#/hooks/use-install";
 import { useJournal } from "#/hooks/use-journal";
+import { ageGuide, birthTag } from "#/lib/age-guide";
 import { authClient } from "#/lib/auth_client";
 import { babyAge } from "#/lib/child";
 import {
@@ -48,6 +49,7 @@ import {
 } from "#/lib/events";
 import type { CareEvent, Kind } from "#/lib/events";
 import { feedChanges, insights } from "#/lib/insights";
+import { watchHousehold } from "#/lib/live-client";
 import { instant, localDate, localDay, namedZone } from "#/lib/time";
 export const Route = createFileRoute("/")({ component: Journal });
 const icons = {
@@ -142,15 +144,10 @@ function Journal() {
         if (alive && requestVersion === version.current && !connected) setFailed(true);
       }
     }
-    void refresh();
-    const timer = setInterval(() => {
-      if (!document.hidden) void refresh();
-    }, 30000);
-    window.addEventListener("focus", refresh);
+    const stop = watchHousehold(refresh);
     return () => {
       alive = false;
-      clearInterval(timer);
-      window.removeEventListener("focus", refresh);
+      stop();
     };
   }, [id]);
   if (isPending || (session && !member && !failed))
@@ -206,7 +203,6 @@ function ChildJournal({
   update: (m: Member) => void;
 }) {
   const journal = useJournal(member.user_id, child.id);
-  const [adding, setAdding] = useState(false);
   const [timeline, setTimeline] = useState(false);
   const [menu, setMenu] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
@@ -214,7 +210,7 @@ function ChildJournal({
   const author = member.label;
   const baby = child.name;
   const [editor, setEditor] = useState<CareEvent | null>(null);
-  const [settings, setSettings] = useState(false);
+  const [settings, setSettings] = useState<SettingsPage | null>(null);
   const {
     available: canInstall,
     open: install,
@@ -237,7 +233,8 @@ function ChildJournal({
     const timeout = setTimeout(() => setConfirmation(""), 1800);
     return () => clearTimeout(timeout);
   }, [confirmation]);
-  const [now, setNow] = useState(Date.now());
+  const [tick, setNow] = useState(Date.now());
+  const now = Math.max(tick, journal.receivedAt);
   const [online, setOnline] = useState(true);
   useEffect(() => {
     setOnline(navigator.onLine);
@@ -254,7 +251,7 @@ function ChildJournal({
     () => journal.events.filter((e) => e.start >= birth),
     [journal.events, birth],
   );
-  const changes = useMemo(() => feedChanges(events), [events]);
+  const changes = useMemo(() => (timeline ? feedChanges(events) : null), [events, timeline]);
   const stats = useMemo(() => insights(events, now, birth), [events, now, birth]);
   const { last12, last24 } = stats;
   const sleeps = useMemo(() => sleepViews(events), [events]);
@@ -262,7 +259,10 @@ function ChildJournal({
   const active = sleeps.find((s) => s.end === null && !s.incomplete);
   const latestSleep = sleeps.at(-1);
   const latestWake = latestSleep?.end ?? null;
-  const live = events.filter((e) => !e.deleted).sort((a, b) => b.start - a.start);
+  const live = useMemo(
+    () => events.filter((e) => !e.deleted).sort((a, b) => b.start - a.start),
+    [events],
+  );
   const weights = live.filter((e) => e.kind === "weight");
   const [lastWeight, priorWeight] = weights;
   const gain = priorWeight ? weightGrams(lastWeight) - weightGrams(priorWeight) : null;
@@ -270,10 +270,19 @@ function ChildJournal({
   const lastDiaper = live.find((e) => e.kind === "diaper");
   const startDay = local(now).startOf("day");
   const age = babyAge(child.birthdate, startDay.format("YYYY-MM-DD"));
-  function closeSettings() {
-    setSettings(false);
-    setAdding(false);
-  }
+  const zone = deviceZone();
+  const topics = useMemo(
+    () => ageGuide(child.birthdate, zone, events, last24),
+    [child.birthdate, zone, events, last24],
+  );
+  const guide = (
+    <AgeGuide
+      age={age}
+      edit={() => setSettings({ childId: child.id })}
+      partial={last24.partial}
+      topics={timeline ? topics.filter((t) => t.kind === kind) : topics}
+    />
+  );
   const extraFilters = !!(query || by || tag || from || to || sleepFilter);
   function resetFilters() {
     setQuery("");
@@ -305,20 +314,25 @@ function ChildJournal({
     from: from ? localDay(from, deviceZone()).valueOf() : -Infinity,
     to: to ? localDay(to, deviceZone()).endOf("day").valueOf() : Infinity,
   };
-  const filtered = live
-    .filter((e) => matches(e, filters))
-    .filter(
-      (e) =>
-        !sleepFilter ||
-        (sleepFilter === "estimated"
-          ? sleepMap.get(e.id)?.estimated
-          : sleepMap.get(e.id)?.incomplete),
-    );
-  const authors = [...new Set(live.map((e) => e.author))].sort();
-  const tags = [...new Set(live.flatMap((e) => e.tags))].sort();
+  const filtered = !timeline
+    ? []
+    : live
+        .filter((e) => matches(e, filters))
+        .filter(
+          (e) =>
+            !sleepFilter ||
+            (sleepFilter === "estimated"
+              ? sleepMap.get(e.id)?.estimated
+              : sleepMap.get(e.id)?.incomplete),
+        );
+  const authors = useMemo(
+    () => (showFilters ? [...new Set(live.map((e) => e.author))].sort() : []),
+    [showFilters, live],
+  );
+  const tags = useMemo(() => [...new Set(live.flatMap((e) => e.tags))].sort(), [live]);
   function create(k: Kind) {
     if (!author.trim()) {
-      setSettings(true);
+      setSettings("account");
       setNotice("Add your caregiver name first so we can credit your entries.");
       return;
     }
@@ -370,13 +384,11 @@ function ChildJournal({
   }
   async function logout() {
     if (journal.pending.length) {
-      setNotice("Sync or resolve pending entries before signing out.");
-      return;
+      throw new Error("Sync or resolve pending entries before signing out.");
     }
     const result = await authClient.signOut();
     if (result.error) {
-      setNotice("Could not sign out. Try again.");
-      return;
+      throw new Error("Could not sign out. Try again.");
     }
 
     localStorage.removeItem("moonberry-signed-in");
@@ -399,11 +411,7 @@ function ChildJournal({
               <span>Install</span>
             </Button>
           )}
-          <Button
-            className="avatar"
-            onClick={() => setSettings(true)}
-            aria-label="Caregiver settings"
-          >
+          <Button className="avatar" onClick={() => setSettings("menu")} aria-label="Settings">
             {author ? author[0].toUpperCase() : "?"}
           </Button>
         </div>
@@ -419,22 +427,12 @@ function ChildJournal({
             />
             <Button
               className="age"
-              onClick={() => setSettings(true)}
+              onClick={() => setSettings({ childId: child.id })}
               aria-label={`Edit ${child.name}'s profile, ${age ?? "add birthdate"}`}
             >
               {age ? age + " old" : "Add birthdate"} <Pencil size={13} />
             </Button>
           </div>
-          <Button
-            className="text-button add-child"
-            aria-label="Add child"
-            onClick={() => {
-              setAdding(true);
-              setSettings(true);
-            }}
-          >
-            <UserRoundPlus size={18} /> <span>Add child</span>
-          </Button>
         </div>
         <div className="greeting">
           <div>
@@ -451,7 +449,7 @@ function ChildJournal({
                 <Check size={16} />
                 {confirmation}
               </span>
-            ) : journal.syncing ? (
+            ) : journal.syncing || (!journal.loaded && !journal.error && online) ? (
               <>
                 <RefreshCw size={16} /> Syncing
               </>
@@ -489,7 +487,13 @@ function ChildJournal({
             )}
           </div>
         )}
-        {!timeline ? (
+        {!journal.loaded ? (
+          journal.error ? null : (
+            <p className="empty" role="status">
+              Loading your journal…
+            </p>
+          )
+        ) : !timeline ? (
           <div className="today-tools">
             <section className="sleep-banner">
               <div className="sleep-copy">
@@ -556,8 +560,10 @@ function ChildJournal({
                   </span>
                 </span>
                 <span className="metric">
-                  {last24.averageMilk === null ? "No volume" : last24.milk + " mL"}
-                  {last24.averageMilk !== null && <small>{last24.averageMilk} mL avg</small>}
+                  {last24.milkPerHour === null ? "No volume" : last24.milk + " mL"}
+                  {last24.milkPerHour !== null && (
+                    <small>{last24.milkPerHour.toFixed(1)} mL/h</small>
+                  )}
                 </span>
                 <ChevronRight size={17} />
               </Button>
@@ -601,6 +607,7 @@ function ChildJournal({
                 <ChevronRight size={17} />
               </Button>
             </div>
+            {guide}
           </div>
         ) : (
           <>
@@ -725,15 +732,14 @@ function ChildJournal({
                 zone={deviceZone()}
               />
             )}
+            {!extraFilters && ["weight", "food", "diaper", "sleep"].includes(kind) && guide}
             <section className="timeline">
               <div className="section-heading">
                 <h2>
                   Entries <span className="count">{filtered.length}</span>
                 </h2>
               </div>
-              {!journal.loaded ? (
-                <p className="empty">Loading your journal…</p>
-              ) : filtered.length === 0 ? (
+              {filtered.length === 0 ? (
                 <div className="empty">
                   <h3>No entries here yet</h3>
                   <p>
@@ -747,7 +753,7 @@ function ChildJournal({
                   const s = sleepMap.get(e.id);
                   const interval =
                     e.kind === "food" || e.kind === "diaper" ? previousInterval(e, events) : null;
-                  const delta = changes.get(e.id);
+                  const delta = changes?.get(e.id);
                   const pending = journal.pending.find((p) => p.event.id === e.id);
                   return (
                     <article className="event-row" key={e.id}>
@@ -905,6 +911,7 @@ function ChildJournal({
       </datalist>
       {editor && (
         <EntryEditor
+          birthdate={child.birthdate}
           baby={baby}
           event={editor}
           saving={journal.syncing}
@@ -916,17 +923,13 @@ function ChildJournal({
         />
       )}
       {settings && (
-        <Sheet title={adding ? "Add a child" : "Household settings"} close={closeSettings}>
-          <FamilySettings {...{ member, child, adding, select, update }} close={closeSettings} />
-          {!adding && (
-            <a className="text-button" href="/connections">
-              Connected apps
-            </a>
-          )}
-          <Button className="text-button danger" onClick={() => void logout()}>
-            Sign out of this device
-          </Button>
-        </Sheet>
+        <FamilySettings
+          {...{ member, select, update, logout }}
+          currentId={child.id}
+          page={settings}
+          navigate={setSettings}
+          close={() => setSettings(null)}
+        />
       )}
       {install && (
         <Sheet title="Install Moonberry" close={() => setInstall(false)}>
@@ -1016,6 +1019,7 @@ function WeightTrend({ entries }: { entries: CareEvent[] }) {
   );
 }
 function EntryEditor({
+  birthdate,
   baby,
   event,
   saving,
@@ -1023,6 +1027,7 @@ function EntryEditor({
   onClose,
   onSave,
 }: {
+  birthdate: string | null;
   baby: string;
   event: CareEvent;
   saving: boolean;
@@ -1033,6 +1038,7 @@ function EntryEditor({
   const [draft, setDraft] = useState(event);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [entryDay, setEntryDay] = useState(dateInput(event.start).slice(0, 10));
   const [ended, setEnded] = useState(event.end !== null);
   const change = <K extends keyof CareEvent>(key: K, value: CareEvent[K]) =>
     setDraft((d) => ({ ...d, [key]: value }));
@@ -1063,7 +1069,15 @@ function EntryEditor({
             : end === event.end
               ? (event.endTimezone ?? event.timezone)
               : zone,
-        tags: draft.tags.map((t) => t.trim()).filter(Boolean),
+        tags: draft.tags
+          .map((t) => t.trim())
+          .filter(
+            (t) =>
+              t &&
+              (event.kind !== "weight" ||
+                t !== birthTag ||
+                enteredStart.slice(0, 10) === birthdate),
+          ),
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save. Try again.");
@@ -1089,6 +1103,7 @@ function EntryEditor({
           <Input
             type="datetime-local"
             name="start"
+            onChange={(e) => setEntryDay(e.target.value.slice(0, 10))}
             required
             defaultValue={dateInput(draft.start)}
           />
@@ -1136,7 +1151,28 @@ function EntryEditor({
             </label>
           </>
         )}
-        {event.kind === "weight" && <Measurement draft={draft} change={change} />}
+        {event.kind === "weight" && (
+          <>
+            <Measurement draft={draft} change={change} />
+            {birthdate === entryDay && (
+              <label className="checkbox">
+                <Input
+                  type="checkbox"
+                  checked={draft.tags.includes(birthTag)}
+                  onChange={(e) =>
+                    change(
+                      "tags",
+                      e.target.checked
+                        ? [...draft.tags, birthTag]
+                        : draft.tags.filter((t) => t !== birthTag),
+                    )
+                  }
+                />
+                Use as birth weight
+              </label>
+            )}
+          </>
+        )}
         {event.kind === "diaper" && (
           <div className="choices" role="group" aria-label="Diaper type">
             {Object.entries(diaperTypes).map(([id, name]) => (

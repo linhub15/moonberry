@@ -39,7 +39,7 @@ it("clips the oldest period at birth, without a day before birth or duplicate bo
   expect(insights([], now, -Infinity).periods).toHaveLength(7);
 });
 
-it("counts all feeds but averages only measured milk after converting to mL", () => {
+it("converts measured milk to mL before calculating the hourly average", () => {
   const { last24, last12 } = insights(
     [
       entry("food", 1, { foodType: "nursing" }),
@@ -51,8 +51,21 @@ it("counts all feeds but averages only measured milk after converting to mL", ()
     now,
     -Infinity,
   );
-  expect(last12).toMatchObject({ averageMilk: null, nursing: 1, feeds: 3 });
-  expect(last24).toMatchObject({ averageMilk: 45, feeds: 5, milk: 89, breast: 30, formula: 59 });
+  expect(last12).toMatchObject({ milkPerHour: null, nursing: 1, feeds: 3 });
+  expect(last24.milkPerHour).toBeCloseTo((30 + 2 * 29.5735295625) / 24);
+  expect(last24).toMatchObject({ feeds: 5, milk: 89, breast: 30, formula: 59 });
+});
+
+it("divides by 24 regardless of feed count or time since birth", () => {
+  const feeds = [
+    entry("food", 1, { foodType: "formula", amount: 100, unit: "mL" }),
+    entry("food", 3, { foodType: "breast", amount: 80, unit: "mL" }),
+    entry("food", 25, { foodType: "formula", amount: 120, unit: "mL" }),
+  ];
+  const { last24, periods } = insights(feeds, now, -Infinity);
+  expect(last24.milkPerHour).toBe(7.5);
+  expect(periods[1].milkPerHour).toBe(5);
+  expect(insights(feeds, now, ago(4)).last24.milkPerHour).toBe(7.5);
 });
 
 it("splits sleep across windows, including elapsed active sleep and estimated wakes", () => {

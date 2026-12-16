@@ -1,5 +1,7 @@
 declare module "cloudflare:workers" {
-  import type { D1Database } from "@cloudflare/workers-types";
+  import type { D1Database, DurableObjectNamespace } from "@cloudflare/workers-types";
+  export function waitUntil(task: Promise<unknown>): void;
+  export const exports: { LiveRoom: DurableObjectNamespace };
   export const env: {
     DB: D1Database;
     RESEND_API_KEY?: string;

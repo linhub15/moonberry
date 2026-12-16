@@ -5,7 +5,11 @@ import {
 } from "@cloudflare/workers-oauth-provider";
 import type { KVNamespace, ExecutionContext } from "@cloudflare/workers-types";
 import app from "@tanstack/react-start/server-entry";
+import { env as bindings } from "cloudflare:workers";
 
+import { auth as sessionAuth } from "./lib/auth";
+import { room } from "./lib/realtime";
+export { LiveRoom } from "./live-room";
 import { lifetime } from "./mcp/access";
 import { connections } from "./mcp/connections";
 import { serve } from "./mcp/server";
@@ -24,6 +28,23 @@ export interface Access {
 export default {
   async fetch(request: Request, env: Bindings, ctx: ExecutionContext) {
     const url = new URL(request.url);
+    if (url.pathname === "/api/live") {
+      if (
+        request.method !== "GET" ||
+        request.headers.get("Upgrade")?.toLowerCase() !== "websocket" ||
+        request.headers.get("Origin") !== url.origin
+      )
+        return new Response(null, { status: 403 });
+      const session = await sessionAuth.api.getSession({ headers: request.headers });
+      if (!session) return new Response(null, { status: 401 });
+      const member = await bindings.DB.prepare("SELECT household_id FROM members WHERE user_id=?")
+        .bind(session.user.id)
+        .first<{ household_id: string }>();
+      if (!member) return new Response(null, { status: 401 });
+      return room(member.household_id).fetch("https://room/subscribe", {
+        headers: { Upgrade: "websocket" },
+      });
+    }
     if (
       !["/mcp", "/authorize", "/register", "/token", "/connections"].includes(url.pathname) &&
       !url.pathname.startsWith("/.well-known/oauth-")
