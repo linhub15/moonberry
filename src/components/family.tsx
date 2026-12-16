@@ -1,7 +1,9 @@
 import { Button } from "@base-ui/react/button";
+import { Combobox } from "@base-ui/react/combobox";
 import { Input } from "@base-ui/react/input";
 import {
   Baby,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   CircleUserRound,
@@ -22,6 +24,7 @@ export type Member = {
   user_id: string;
   role: string;
   label: string;
+  timezone: string | null;
   children: Child[];
   owner: string;
   partner: string | null;
@@ -45,7 +48,58 @@ const genderOptions = [
   { value: "", label: "Unspecified" },
 ] as const;
 
-function ChildFields({ child }: { child?: Child }) {
+function TimezoneField({ value, change }: { value: string; change: (zone: string) => void }) {
+  const [zones] = useState(() => {
+    const names = Intl.supportedValuesOf?.("timeZone") ?? moment.tz.names();
+    return [
+      "",
+      ...new Set([
+        "UTC",
+        ...names.filter((name) => moment.tz.zone(name)),
+        ...(value ? [value] : []),
+      ]),
+    ];
+  });
+  const label = (name: string) =>
+    name
+      ? name.replaceAll("_", " ")
+      : `Device (${Intl.DateTimeFormat().resolvedOptions().timeZone})`;
+  return (
+    <div className="timezone-field">
+      <input type="hidden" name="timezone" value={value} />
+      <Combobox.Root
+        items={zones}
+        value={value}
+        onValueChange={(v) => change(v ?? "")}
+        itemToStringLabel={label}
+      >
+        <Combobox.Label className="field-label">Time zone</Combobox.Label>
+        <Combobox.Trigger className="dropdown">
+          <span>{label(value)}</span>
+          <ChevronDown size={17} />
+        </Combobox.Trigger>
+        <Combobox.Portal>
+          <Combobox.Positioner className="options zone-options" sideOffset={5}>
+            <Combobox.Popup>
+              <Combobox.Input aria-label="Find a time zone" placeholder="Search by city" />
+              <Combobox.Empty>No matching time zone</Combobox.Empty>
+              <Combobox.List>
+                {(name: string) => (
+                  <Combobox.Item key={name} value={name}>
+                    {label(name)}
+                  </Combobox.Item>
+                )}
+              </Combobox.List>
+            </Combobox.Popup>
+          </Combobox.Positioner>
+        </Combobox.Portal>
+      </Combobox.Root>
+      <small>Applies to your journal on all your devices.</small>
+    </div>
+  );
+}
+
+function ChildFields({ child, zone }: { child?: Child; zone: string }) {
   const [gender, setGender] = useState(child?.gender === "Other" ? "" : (child?.gender ?? ""));
   return (
     <>
@@ -58,15 +112,11 @@ function ChildFields({ child }: { child?: Child }) {
         <Input
           name="birthdate"
           type="date"
-          max={moment().format("YYYY-MM-DD")}
+          max={moment.tz(zone).format("YYYY-MM-DD")}
           defaultValue={child?.birthdate ?? ""}
         />
       </label>
-      <input
-        type="hidden"
-        name="timezone"
-        value={Intl.DateTimeFormat().resolvedOptions().timeZone}
-      />
+      <input type="hidden" name="timezone" value={zone} />
       <input type="hidden" name="gender" value={gender} />
       <div role="group" aria-label="Gender">
         <p className="field-label">Gender</p>
@@ -92,6 +142,7 @@ export type SettingsPage = "menu" | "add" | "people" | "account" | "password" | 
 export function FamilySettings({
   member,
   currentId,
+  zone,
   page,
   navigate,
   select,
@@ -101,6 +152,7 @@ export function FamilySettings({
 }: {
   member: Member;
   currentId: string;
+  zone: string;
   page: SettingsPage;
   navigate: (page: SettingsPage) => void;
   select: (id: string) => void;
@@ -135,11 +187,12 @@ export function FamilySettings({
           menu: null,
           add: "Add child and open journal",
           people: owner && !member.partner ? inviteLabel : null,
-          account: "Save name",
+          account: "Save changes",
           password: "Change password",
         }[page];
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [timezone, setTimezone] = useState(member.timezone ?? "");
   const [accountName, setAccountName] = useState(member.label);
   const [draft, setDraft] = useState("");
   const [link, setLink] = useState("");
@@ -173,8 +226,8 @@ export function FamilySettings({
       const result = await familyAction(action, { ...fields, userId: member.user_id });
       if (action === "account") {
         setAccountName(result.label);
-        update({ ...member, label: result.label });
-        setMessage("Name saved for new entries.");
+        update({ ...member, label: result.label, timezone: result.timezone });
+        setMessage("Account settings saved.");
         return;
       }
       if (action === "editChild" || action === "addChild") {
@@ -251,7 +304,7 @@ export function FamilySettings({
                 <span>
                   {c.name}
                   <small>
-                    {babyAge(c.birthdate, moment().format("YYYY-MM-DD")) ?? "Add birthdate"}
+                    {babyAge(c.birthdate, moment.tz(zone).format("YYYY-MM-DD")) ?? "Add birthdate"}
                     {c.id === currentId ? " · Current journal" : ""}
                   </small>
                 </span>
@@ -279,7 +332,7 @@ export function FamilySettings({
             <Button onClick={() => go("account")}>
               <CircleUserRound />
               <span>
-                My account<small>{member.label} · Name, password &amp; apps</small>
+                My account<small>{member.label} · Name, time zone, password &amp; apps</small>
               </span>
               <ChevronRight />
             </Button>
@@ -302,7 +355,7 @@ export function FamilySettings({
             }}
           >
             {child && <input type="hidden" name="childId" value={child.id} />}
-            <ChildFields child={child} />
+            <ChildFields zone={zone} child={child} />
           </form>
         </>
       )}
@@ -390,6 +443,7 @@ export function FamilySettings({
               />
               <small>Shown on new entries for every child.</small>
             </label>
+            <TimezoneField value={timezone} change={setTimezone} />
           </form>
 
           <div className="settings-list">

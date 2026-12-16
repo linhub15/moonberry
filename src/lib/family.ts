@@ -15,7 +15,7 @@ export async function parent(request: Request) {
 }
 
 export async function memberFor(userId: string) {
-  const member = await env.DB.prepare(`SELECT user_id,role,label,household_id,
+  const member = await env.DB.prepare(`SELECT user_id,role,label,timezone,household_id,
  (SELECT label FROM members p WHERE p.household_id=members.household_id AND p.role='owner') AS owner,
  (SELECT label FROM members p WHERE p.household_id=members.household_id AND p.role='partner') AS partner,
  CASE WHEN expires>? THEN invite_email END AS invited
@@ -26,6 +26,7 @@ export async function memberFor(userId: string) {
       user_id: string;
       role: string;
       label: string;
+      timezone: string | null;
       household_id: string;
       owner: string;
       partner: string | null;

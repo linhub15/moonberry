@@ -1347,3 +1347,28 @@ summary {
   white-space: normal;
   overflow-wrap: anywhere;
 }
+.timezone-field {
+  min-width: 0;
+  display: grid;
+  gap: 7px;
+}
+.timezone-field .field-label {
+  margin: 0;
+}
+.zone-options {
+  padding: 6px;
+  max-width: var(--available-width);
+  width: var(--anchor-width);
+}
+.zone-options [role="listbox"] {
+  max-height: min(265px, calc(var(--available-height) - 64px));
+  padding: 0;
+}
+.zone-options [role="option"] {
+  font-size: 15px;
+  padding-inline: 10px;
+}
+.zone-options [data-selected] {
+  color: var(--purple);
+  font-weight: 700;
+}

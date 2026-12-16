@@ -124,11 +124,15 @@ export const Route = createFileRoute("/api/family")({
         if (body.action === "account") {
           const label = clean(body.label);
           if (!label || label.length > 60) return reply({ error: "Enter your name." }, 400);
-          await env.DB.prepare("UPDATE members SET label=? WHERE user_id=?")
-            .bind(label, member.user_id)
+          const { timezone: preference = member.timezone } = body;
+          const timezone = preference === "" ? null : preference;
+          if (timezone !== null && (typeof timezone !== "string" || !namedZone(timezone)))
+            return reply({ error: "Choose a valid time zone." }, 400);
+          await env.DB.prepare("UPDATE members SET label=?,timezone=? WHERE user_id=?")
+            .bind(label, timezone, member.user_id)
             .run();
           notify(member.household_id, "family");
-          return reply({ label });
+          return reply({ label, timezone });
         }
         // Keep the combined profile action for installed clients during rollout.
         const combined = body.action === "profile";

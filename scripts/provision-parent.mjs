@@ -45,7 +45,7 @@ const sql = newHousehold
 INSERT INTO user(id,name,email,email_verified,username,display_username,created_at,updated_at)
 VALUES('${id}','${username}','${email}',0,'${username}','${username}',${now},${now});
 INSERT INTO households(id) VALUES('${id}');
-INSERT INTO members VALUES('${id}','${id}','owner','${username}');
+INSERT INTO members(user_id,household_id,role,label) VALUES('${id}','${id}','owner','${username}');
 INSERT INTO children(id,household_id,name) VALUES('${crypto.randomUUID()}','${id}','Baby');
 INSERT INTO account(id,account_id,provider_id,user_id,password,created_at,updated_at)
 VALUES('${crypto.randomUUID()}','${id}','credential','${id}','${hash}',${now},${now});

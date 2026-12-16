@@ -31,6 +31,10 @@ it("keeps the existing child, membership and change cursor when upgrading", () =
     });
     migrate("0004_mcp_connections");
     migrate("0005_child_profile");
+    migrate("0006_member_timezone");
+    expect(db.prepare("SELECT timezone FROM members WHERE user_id='admin'").get()).toEqual({
+      timezone: null,
+    });
     expect(
       db.prepare("SELECT name,birthdate,gender FROM children WHERE id='original'").get(),
     ).toEqual({ name: "Alex", birthdate: null, gender: null });

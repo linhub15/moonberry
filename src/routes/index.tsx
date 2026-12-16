@@ -72,9 +72,14 @@ const icons = {
 const menuKinds: Kind[] = ["food", "diaper", "weight", "sleep", "note", "activity"];
 const options = (values: string[]) => values.map((value) => ({ value, label: value }));
 const deviceZone = () => namedZone(Intl.DateTimeFormat().resolvedOptions().timeZone) ?? "UTC";
-const local = (ms: number) => localDate(ms, deviceZone());
-const time = (ms: number) => local(ms).format("h:mm A");
-const dateInput = (ms: number) => local(ms).format("YYYY-MM-DDTHH:mm");
+function journalClock(zone: string) {
+  const local = (ms: number) => localDate(ms, zone);
+  return {
+    local,
+    time: (ms: number) => local(ms).format("h:mm A"),
+    dateInput: (ms: number) => local(ms).format("YYYY-MM-DDTHH:mm"),
+  };
+}
 function lastLogged(ms: number) {
   return ms < 60000 ? "Just now" : `Last ${duration(ms)} ago`;
 }
@@ -91,7 +96,7 @@ function confirmSave() {
     // Vibration can be blocked by the browser.
   }
 }
-function fresh(kind: Kind, author: string): CareEvent {
+function fresh(kind: Kind, author: string, zone: string): CareEvent {
   const now = Date.now();
   return {
     id: crypto.randomUUID(),
@@ -109,7 +114,7 @@ function fresh(kind: Kind, author: string): CareEvent {
     revision: 0,
     deleted: false,
     mutationId: crypto.randomUUID(),
-    timezone: deviceZone(),
+    timezone: zone,
     foodType: "breast",
     amount: null,
     unit: kind === "weight" ? "kg" : "mL",
@@ -256,7 +261,9 @@ function ChildJournal({
     }, 15000);
     return () => clearInterval(timer);
   }, []);
-  const birth = child.birthdate ? localDay(child.birthdate, deviceZone()).valueOf() : -Infinity;
+  const zone = namedZone(member.timezone ?? undefined) ?? deviceZone();
+  const { local, time } = journalClock(zone);
+  const birth = child.birthdate ? localDay(child.birthdate, zone).valueOf() : -Infinity;
   const events = useMemo(
     () => journal.events.filter((e) => e.start >= birth),
     [journal.events, birth],
@@ -280,7 +287,6 @@ function ChildJournal({
   const lastDiaper = live.find((e) => e.kind === "diaper");
   const startDay = local(now).startOf("day");
   const age = babyAge(child.birthdate, startDay.format("YYYY-MM-DD"));
-  const zone = deviceZone();
   const topics = useMemo(
     () => ageGuide(child.birthdate, zone, events, last24),
     [child.birthdate, zone, events, last24],
@@ -326,8 +332,8 @@ function ChildJournal({
     author: by,
     tags: selectedTags,
     anyTag,
-    from: from ? localDay(from, deviceZone()).valueOf() : -Infinity,
-    to: to ? localDay(to, deviceZone()).endOf("day").valueOf() : Infinity,
+    from: from ? localDay(from, zone).valueOf() : -Infinity,
+    to: to ? localDay(to, zone).endOf("day").valueOf() : Infinity,
   };
   const filtered = !timeline
     ? []
@@ -351,7 +357,7 @@ function ChildJournal({
       setNotice("Add your caregiver name first so we can credit your entries.");
       return;
     }
-    setEditor(fresh(k, author));
+    setEditor(fresh(k, author, zone));
   }
   async function save(event: CareEvent) {
     const normalized = validateDraft(event);
@@ -557,7 +563,7 @@ function ChildJournal({
                     setEditor({
                       ...active.event,
                       end: Date.now(),
-                      endTimezone: deviceZone(),
+                      endTimezone: zone,
                     });
                   else create("sleep");
                 }}
@@ -746,16 +752,10 @@ function ChildJournal({
               </section>
             )}
             {kind === "weight" && filtered.length > 0 && (
-              <WeightTrend entries={filtered.slice().reverse()} />
+              <WeightTrend zone={zone} entries={filtered.slice().reverse()} />
             )}
             {!extraFilters && (kind === "food" || kind === "diaper" || kind === "sleep") && (
-              <PeriodTrend
-                key={kind}
-                kind={kind}
-                stats={stats}
-                sleeps={sleeps}
-                zone={deviceZone()}
-              />
+              <PeriodTrend key={kind} kind={kind} stats={stats} sleeps={sleeps} zone={zone} />
             )}
             {!extraFilters && ["weight", "food", "diaper", "sleep"].includes(kind) && guide}
             <section className="timeline">
@@ -933,6 +933,7 @@ function ChildJournal({
       </datalist>
       {editor && (
         <EntryEditor
+          zone={zone}
           birthdate={child.birthdate}
           baby={baby}
           event={editor}
@@ -946,6 +947,7 @@ function ChildJournal({
       )}
       {settings && (
         <FamilySettings
+          zone={zone}
           {...{ member, select, update, logout }}
           currentId={child.id}
           page={settings}
@@ -990,7 +992,7 @@ function ChildJournal({
     </div>
   );
 }
-function WeightTrend({ entries }: { entries: CareEvent[] }) {
+function WeightTrend({ entries, zone }: { entries: CareEvent[]; zone: string }) {
   const first = entries[0],
     last = entries[entries.length - 1];
   const values = entries.map(weightGrams);
@@ -1001,7 +1003,7 @@ function WeightTrend({ entries }: { entries: CareEvent[] }) {
     x: 10 + (580 * (e.start - first.start)) / (last.start - first.start || 1),
     y: max === min ? 65 : 115 - (100 * (values[i] - min)) / (max - min),
   }));
-  const date = (e: CareEvent) => local(e.start).format("MMM D, YYYY");
+  const date = (e: CareEvent) => localDate(e.start, zone).format("MMM D, YYYY");
   return (
     <section className="trend">
       <h2>Weight over time</h2>
@@ -1047,6 +1049,7 @@ function WeightTrend({ entries }: { entries: CareEvent[] }) {
   );
 }
 function EntryEditor({
+  zone: initialZone,
   birthdate,
   baby,
   event,
@@ -1055,6 +1058,7 @@ function EntryEditor({
   onClose,
   onSave,
 }: {
+  zone: string;
   birthdate: string | null;
   baby: string;
   event: CareEvent;
@@ -1063,6 +1067,8 @@ function EntryEditor({
   onClose: () => void;
   onSave: (e: CareEvent) => Promise<void>;
 }) {
+  const [zone] = useState(initialZone);
+  const { local, time, dateInput } = journalClock(zone);
   const [draft, setDraft] = useState(event);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1078,7 +1084,6 @@ function EntryEditor({
       const fields = new FormData(e.currentTarget as HTMLFormElement);
       const enteredStart = String(fields.get("start"));
       const enteredEnd = String(fields.get("end"));
-      const zone = deviceZone();
       const start =
         enteredStart === dateInput(draft.start) ? draft.start : instant(enteredStart, zone);
       const end = ended
@@ -1135,7 +1140,7 @@ function EntryEditor({
       }
     >
       <p className="sheet-intro">
-        {baby} · Local time ({deviceZone()})
+        {baby} · {zone}
       </p>
       <form id="journal-entry" className="entry-form" onSubmit={submit}>
         <label>
