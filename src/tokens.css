@@ -1,0 +1,79 @@
+/* Moonberry's visual language. Tailwind utilities and app CSS share these values. */
+@theme static {
+  /* Keep the canvas colors in sync with the PWA manifests and startup HTML. */
+  --color-canvas: light-dark(#f7f7fc, #171622);
+  --color-surface: light-dark(white, #242233);
+  --color-line: light-dark(#e8e6f0, #373448);
+  --color-ink: light-dark(#26243f, #f4f0ff);
+  --color-muted: light-dark(#68677d, #bdb9d1);
+  --color-accent: light-dark(#6051b3, #c4b9ff);
+  --color-accent-soft: light-dark(#eeebff, #3e365e);
+  --color-action: #5d50b0;
+  --color-action-hover: #51449b;
+  --color-on-action: white;
+  --color-success: light-dark(#29755d, #89dabc);
+  --color-warning: light-dark(#8b4a10, #ffca89);
+  --color-danger: light-dark(#ae3844, #ff9da7);
+  --color-scrim: #16133166;
+
+  /* Journal icons pair a foreground with a pale background. */
+  --color-food: #af5619;
+  --color-food-tint: #ffead5;
+  --color-diaper: #167458;
+  --color-diaper-tint: #d8f4e8;
+  --color-sleep: #6951c2;
+  --color-sleep-tint: #ece6ff;
+  --color-weight: #3269a9;
+  --color-weight-tint: #deefff;
+  --color-note: #ac4267;
+  --color-note-tint: #ffe4eb;
+  --color-activity: #956207;
+  --color-activity-tint: #fff1bf;
+
+  /* Use size and ink color first. Reserve emphasis for headings and totals. */
+  --font-sans: Nunito, system-ui, sans-serif;
+  --font-weight-body: 425;
+  --font-weight-label: 500;
+  --font-weight-control: 575;
+  --font-weight-emphasis: 625;
+  --text-micro: 11px;
+  --text-caption: 12px;
+  --text-meta: 13px;
+  --text-detail: 14px;
+  --text-label: 15px;
+  --text-body: 16px;
+  --text-subheading: 18px;
+  --text-heading: 21px;
+  --text-title: 23px;
+  --text-hero: 26px;
+  --text-display: clamp(30px, 4vw, 38px);
+  --text-dialog: clamp(18px, 5.4vw, 22px);
+  --text-mobile-label: clamp(14px, 4vw, 16px);
+  --text-mobile-metric: clamp(14px, 4.35vw, 17px);
+  --leading-body: 1.45;
+  --leading-heading: 1.2;
+  --tracking-heading: -0.022em;
+  --tracking-label: -0.01em;
+
+  --spacing-tight: 4px;
+  --spacing-compact: 6px;
+  --spacing-inline: 8px;
+  --spacing-stack: 12px;
+  --spacing-gutter: 16px;
+  --spacing-section: 24px;
+  --spacing-touch: 44px;
+  --radius-chip: 10px;
+  --radius-control: 14px;
+  --radius-panel: 18px;
+  --radius-card: 22px;
+  --radius-sheet: 24px;
+  --radius-pill: 999px;
+
+  --shadow-card: 0 3px 10px #34305804;
+  --shadow-menu: 0 8px 40px #23204126;
+  --shadow-nav: 0 6px 30px #21144924, 0 2px 6px #2114490c;
+  --shadow-sheet: 0 24px 100px #24183230;
+  --duration-feedback: 160ms;
+  --duration-sheet: 210ms;
+  --ease-sheet: cubic-bezier(0.2, 0.8, 0.2, 1);
+}

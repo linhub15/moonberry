@@ -17,7 +17,8 @@ const config: StorybookConfig = {
           typeof plugin !== "object" ||
           !("name" in plugin) ||
           typeof plugin.name !== "string" ||
-          (!plugin.name.includes("tanstack-start") &&
+          (!plugin.name.startsWith("vite-plugin-cloudflare") &&
+            !plugin.name.includes("tanstack-start") &&
             !plugin.name.startsWith("tanstack:router-") &&
             !plugin.name.startsWith("tanstack-router:")),
       );
