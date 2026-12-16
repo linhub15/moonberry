@@ -1,5 +1,5 @@
 import { Button } from "@base-ui/react/button";
-import { BookOpen, ChevronRight } from "lucide-react";
+import { BookOpen } from "lucide-react";
 import { useState } from "react";
 
 import { firstWeek, sources, type ageGuide } from "#/lib/age-guide";
@@ -34,7 +34,6 @@ export function AgeGuide({
               ? "Check " + reviews.map((t) => t.title.toLowerCase()).join(", ")
               : age}
         </span>
-        <ChevronRight size={16} />
       </Button>
       {open && (
         <Sheet title={"Age guide · " + age} close={() => setOpen(false)} dismissible>

@@ -1,13 +1,7 @@
-export const kinds = ["food", "diaper", "weight", "note", "activity", "sleep"] as const;
-export type Kind = (typeof kinds)[number];
-export const labels: Record<Kind, string> = {
-  food: "Milk & food",
-  weight: "Weight",
-  diaper: "Diaper",
-  sleep: "Sleep",
-  activity: "Activity",
-  note: "Note",
-};
+import { entryContent, kinds, type Kind } from "./entry-content";
+
+export { kinds, type Kind };
+
 export const feedTypes: Record<string, string> = {
   breast: "Breast milk",
   formula: "Formula",
@@ -151,7 +145,7 @@ export function matches(
   },
 ) {
   const text =
-    `${e.title} ${e.notes} ${e.tags.join(" ")} ${labels[e.kind]} ${detail(e)} ${e.kind === "food" ? e.side : ""}`.toLowerCase();
+    `${e.title} ${e.notes} ${e.tags.join(" ")} ${entryContent[e.kind].label} ${detail(e)} ${e.kind === "food" ? e.side : ""}`.toLowerCase();
   return (
     !e.deleted &&
     e.start >= f.from &&

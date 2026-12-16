@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { ChevronRight, Milk } from "lucide-react";
+
+import { entryContent } from "../../lib/entry-content";
+import { EntryIcon } from "../entry-icon";
 
 const meta = {
   title: "Foundations/Design tokens",
@@ -16,11 +18,11 @@ function Sample() {
       </header>
       <div className="snapshot food">
         <span className="quick-icon">
-          <Milk />
+          <EntryIcon kind="food" />
         </span>
         <span>
-          <strong>Milk &amp; food</strong>
-          <span>Last 42m ago</span>
+          <strong>{entryContent.food.label}</strong>
+          <span>42m ago</span>
         </span>
         <span className="metric">
           <span>
@@ -28,7 +30,6 @@ function Sample() {
           </span>
           <small>12 feeds · 12.6 mL/h</small>
         </span>
-        <ChevronRight size={17} />
       </div>
       <div className="grid gap-inline">
         <h3>Typography</h3>

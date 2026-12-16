@@ -51,6 +51,19 @@ export function Sheet({
   );
 }
 
+type DropdownItem = { value: string; label: string; icon?: ReactNode };
+
+function itemLabel(item: DropdownItem) {
+  return item.icon ? (
+    <span className="dropdown-item">
+      {item.icon}
+      <span>{item.label}</span>
+    </span>
+  ) : (
+    item.label
+  );
+}
+
 export function Dropdown({
   label,
   value,
@@ -59,7 +72,7 @@ export function Dropdown({
 }: {
   label: string;
   value: string;
-  items: { value: string; label: string }[];
+  items: DropdownItem[];
   change: (value: string) => void;
 }) {
   return (
@@ -71,7 +84,12 @@ export function Dropdown({
       }}
     >
       <Select.Trigger aria-label={label} className="dropdown">
-        <Select.Value />
+        <Select.Value>
+          {(selected: string) => {
+            const item = items.find((option) => option.value === selected);
+            return item ? itemLabel(item) : selected;
+          }}
+        </Select.Value>
         <Select.Icon>
           <ChevronDown size={17} />
         </Select.Icon>
@@ -82,7 +100,7 @@ export function Dropdown({
             <Select.List>
               {items.map((item) => (
                 <Select.Item key={item.value} value={item.value}>
-                  <Select.ItemText>{item.label}</Select.ItemText>
+                  <Select.ItemText>{itemLabel(item)}</Select.ItemText>
                   <Select.ItemIndicator>
                     <Check size={16} />
                   </Select.ItemIndicator>

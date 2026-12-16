@@ -3,28 +3,23 @@ import { Input } from "@base-ui/react/input";
 import { Menu } from "@base-ui/react/menu";
 import { createFileRoute, Link, useLocation, useRouter } from "@tanstack/react-router";
 import {
-  Baby,
   House,
   ChevronDown,
   ChevronRight,
   Check,
   Download,
   Timeline,
-  Milk,
-  MoonStar,
-  NotebookPen,
   Plus,
-  Scale,
   Search,
   Sun,
   SlidersHorizontal,
-  ToyBrick,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
 import { AgeGuide } from "#/components/age-guide";
 import { Dropdown, Sheet } from "#/components/controls";
+import { categoryOptions, EntryIcon } from "#/components/entry-icon";
 import { FamilySettings, type Member, type SettingsPage } from "#/components/family";
 import { PeriodTrend } from "#/components/period-trend";
 import { useInstall } from "#/hooks/use-install";
@@ -32,6 +27,7 @@ import { useJournal } from "#/hooks/use-journal";
 import { ageGuide, birthTag } from "#/lib/age-guide";
 import { authClient } from "#/lib/auth_client";
 import { babyAge } from "#/lib/child";
+import { entryContent, kinds } from "#/lib/entry-content";
 import {
   csv,
   duration,
@@ -39,7 +35,6 @@ import {
   diaperTypes,
   feedTypes,
   weightGrams,
-  labels,
   matches,
   previousInterval,
   sleepViews,
@@ -57,15 +52,6 @@ declare module "@tanstack/react-router" {
 }
 
 export const Route = createFileRoute("/")({ component: Journal });
-const icons = {
-  food: <Milk />,
-  diaper: <Baby />,
-  weight: <Scale />,
-  sleep: <MoonStar />,
-  activity: <ToyBrick />,
-  note: <NotebookPen />,
-};
-const menuKinds: Kind[] = ["food", "diaper", "weight", "sleep", "note", "activity"];
 const options = (values: string[]) => values.map((value) => ({ value, label: value }));
 const deviceZone = () => namedZone(Intl.DateTimeFormat().resolvedOptions().timeZone) ?? "UTC";
 function journalClock(zone: string) {
@@ -83,7 +69,7 @@ function scrollToTop() {
   });
 }
 function lastLogged(ms: number) {
-  return ms < 60000 ? "Just now" : `Last ${duration(ms)} ago`;
+  return ms < 60000 ? "Just now" : `${duration(ms)} ago`;
 }
 
 function confirmSave() {
@@ -563,21 +549,33 @@ function ChildJournal({
                 }}
               >
                 {active ? "Woke up" : "Fell asleep"}
-                {active ? <Sun size={17} /> : <MoonStar size={17} />}
-              </Button>
-              <Button className="sleep-link" onClick={() => openTimeline("sleep")}>
-                <MoonStar size={17} />
-                <span>
-                  <strong>{duration(last24.sleep)}</strong> sleep in the last 24h
-                </span>
-                <ChevronRight size={16} />
+                {active ? <Sun size={17} /> : <EntryIcon kind="sleep" size={17} />}
               </Button>
             </section>
             <div className="snapshots">
-              <Button className="snapshot food" onClick={() => openTimeline("food")}>
-                <span className="quick-icon">{icons.food}</span>
+              <Button className="snapshot sleep" onClick={() => openTimeline("sleep")}>
+                <span className="quick-icon">
+                  <EntryIcon kind="sleep" />
+                </span>
                 <span>
-                  <strong>Milk &amp; food</strong>
+                  <strong>{entryContent.sleep.label}</strong>
+                  <span>
+                    {last24.wakes} {last24.wakes === 1 ? "wake-up" : "wake-ups"}
+                  </span>
+                </span>
+                <span className="metric">
+                  <span>
+                    <span className="window-label">24h</span> {duration(last24.sleep)}
+                  </span>
+                  {last24.longest > 0 && <small>Longest {duration(last24.longest)}</small>}
+                </span>
+              </Button>
+              <Button className="snapshot food" onClick={() => openTimeline("food")}>
+                <span className="quick-icon">
+                  <EntryIcon kind="food" />
+                </span>
+                <span>
+                  <strong>{entryContent.food.label}</strong>
                   <span>{lastFood ? lastLogged(now - lastFood.start) : "None logged"}</span>
                 </span>
                 <span className="metric">
@@ -590,12 +588,13 @@ function ChildJournal({
                     {last24.milkPerHour !== null && " · " + last24.milkPerHour.toFixed(1) + " mL/h"}
                   </small>
                 </span>
-                <ChevronRight size={17} />
               </Button>
               <Button className="snapshot diaper" onClick={() => openTimeline("diaper")}>
-                <span className="quick-icon">{icons.diaper}</span>
+                <span className="quick-icon">
+                  <EntryIcon kind="diaper" />
+                </span>
                 <span>
-                  <strong>Diaper</strong>
+                  <strong>{entryContent.diaper.label}</strong>
                   <span>{lastDiaper ? lastLogged(now - lastDiaper.start) : "None logged"}</span>
                 </span>
                 <span className="metric">
@@ -606,16 +605,15 @@ function ChildJournal({
                     <span className="window-label">12h</span> {last12.pee} pee · {last12.poo} poo
                   </small>
                 </span>
-                <ChevronRight size={17} />
               </Button>
               <Button className="snapshot weight" onClick={() => openTimeline("weight")}>
-                <span className="quick-icon">{icons.weight}</span>
+                <span className="quick-icon">
+                  <EntryIcon kind="weight" />
+                </span>
                 <span>
-                  <strong>Weight</strong>
+                  <strong>{entryContent.weight.label}</strong>
                   <span>
-                    {lastWeight
-                      ? `Latest · ${local(lastWeight.start).format("MMM D")}`
-                      : "No measurements"}
+                    {lastWeight ? local(lastWeight.start).format("MMM D") : "No measurements"}
                   </span>
                 </span>
                 {lastWeight ? (
@@ -631,7 +629,6 @@ function ChildJournal({
                 ) : (
                   <span />
                 )}
-                <ChevronRight size={17} />
               </Button>
             </div>
             {guide}
@@ -647,10 +644,7 @@ function ChildJournal({
                   setKind(v);
                   setFilters({ ...filters, sleepFilter: "" });
                 }}
-                items={[
-                  { value: "", label: "All entries" },
-                  ...menuKinds.map((value) => ({ value, label: labels[value] })),
-                ]}
+                items={categoryOptions}
               />
               <Button
                 className="text-button"
@@ -736,12 +730,14 @@ function ChildJournal({
                         {time(e.start)}
                         <small>{local(e.start).format("MMM D")}</small>
                       </div>
-                      <span className={`event-icon ${e.kind}`}>{icons[e.kind]}</span>
+                      <span className={`event-icon ${e.kind}`}>
+                        <EntryIcon kind={e.kind} />
+                      </span>
                       <div className="event-content">
                         <Button className="event-open" onClick={() => setEditor({ ...e })}>
                           <strong>
                             <span className="sr-only">Edit </span>
-                            {e.title || labels[e.kind]}
+                            {e.title || entryContent[e.kind].label}
                             {detail(e) && ` · ${detail(e)}`}
                           </strong>
                           {summary && <span>{summary}</span>}
@@ -839,7 +835,7 @@ function ChildJournal({
       {menu && (
         <Sheet title="Add entry" close={() => setMenu(false)} dismissible>
           <div className="add-list">
-            {menuKinds.map((k) => (
+            {kinds.map((k) => (
               <Button
                 key={k}
                 className={k}
@@ -848,8 +844,10 @@ function ChildJournal({
                   create(k);
                 }}
               >
-                <span className="quick-icon">{icons[k]}</span>
-                {labels[k]}
+                <span className="quick-icon">
+                  <EntryIcon kind={k} />
+                </span>
+                {entryContent[k].label}
                 <ChevronRight size={17} />
               </Button>
             ))}
@@ -1203,8 +1201,10 @@ function EntryEditor({
       }
       title={
         <>
-          <span className={`quick-icon ${event.kind}`}>{icons[event.kind]}</span>
-          {event.revision ? "Edit" : "Log"} {labels[event.kind].toLowerCase()}
+          <span className={`quick-icon ${event.kind}`}>
+            <EntryIcon kind={event.kind} />
+          </span>
+          {event.revision ? "Edit" : "Log"} {entryContent[event.kind].label.toLowerCase()}
         </>
       }
     >
