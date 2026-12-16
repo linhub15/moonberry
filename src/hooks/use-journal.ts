@@ -14,7 +14,7 @@ export function useJournal(userId: string, childId: string) {
   const ready = useRef(false);
   const [loaded, setLoaded] = useState(false);
   const [syncing, setSyncing] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<"sync" | "storage" | null>(null);
   const commit = useCallback(
     async (next: LocalState) => {
       if (userId === "admin" && childId === "original" && ref.current.pending.length)
@@ -83,9 +83,9 @@ export function useJournal(userId: string, childId: string) {
       });
       if (next !== ref.current) await commit(next);
       setLoaded(true);
-      setError("");
+      setError(null);
     } catch {
-      setError("Unable to refresh. Reconnect and tap Sync.");
+      setError("sync");
     } finally {
       lock.current = false;
       setSyncing(false);
@@ -107,7 +107,7 @@ export function useJournal(userId: string, childId: string) {
         void sync();
       })
       .catch(() => {
-        setError("Local storage is unavailable. Enable browser storage before logging.");
+        setError("storage");
       });
     const refresh = () => void sync();
     window.addEventListener(journalSignal, refresh);

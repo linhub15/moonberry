@@ -137,7 +137,6 @@ small,
 .brand,
 .install-button,
 .text-button,
-.sync-status,
 .identity,
 .entries-heading,
 .summary-title,
@@ -195,8 +194,7 @@ small,
   gap: 20px;
 }
 .text-button,
-.install-button,
-.sync-status {
+.install-button {
   min-height: var(--spacing-touch);
   font-size: var(--text-detail);
   color: var(--color-accent);
@@ -242,16 +240,6 @@ small,
 .timeline-heading {
   font-size: var(--text-heading);
   margin-bottom: var(--spacing-stack);
-}
-.sync-status {
-  justify-content: center;
-  min-width: var(--spacing-touch);
-  flex-shrink: 0;
-  color: var(--color-success);
-  font-size: var(--text-meta);
-}
-.offline {
-  color: var(--color-danger);
 }
 .sleep-banner {
   background:
@@ -604,6 +592,16 @@ summary:active {
 .notice button {
   min-width: 32px;
   min-height: 32px;
+}
+.sync-warning {
+  background: color-mix(in srgb, var(--color-warning) 9%, var(--color-canvas));
+  color: var(--color-warning);
+  padding-block: var(--spacing-inline);
+  font-size: var(--text-meta);
+}
+.sync-warning button {
+  min-height: var(--spacing-touch);
+  min-width: var(--spacing-touch);
 }
 form,
 .filter-grid,
@@ -1008,9 +1006,6 @@ summary {
   .child-name {
     font-size: var(--text-heading);
   }
-  .sync-status span {
-    display: none;
-  }
   .text-button {
     font-size: var(--text-meta);
   }
@@ -1232,11 +1227,6 @@ summary {
     opacity: 0.55;
   }
 }
-@keyframes spin {
-  to {
-    transform: rotate(1turn);
-  }
-}
 @media (prefers-reduced-motion: no-preference) {
   .modal-backdrop:not([data-swiping]) {
     transition: opacity var(--duration-feedback) ease-out;
@@ -1246,7 +1236,6 @@ summary {
       transform var(--duration-sheet) var(--ease-sheet),
       opacity var(--duration-feedback) ease-out;
   }
-  .confirmed,
   .options,
   .notice {
     animation: enter var(--duration-feedback) ease-out;
@@ -1257,9 +1246,6 @@ summary {
   }
   .bottom-nav::before {
     transition: transform var(--duration-feedback) var(--ease-sheet);
-  }
-  .sync-status:disabled > svg {
-    animation: spin 1s linear infinite;
   }
 }
 @media (prefers-reduced-motion: reduce) {

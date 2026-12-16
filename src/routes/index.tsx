@@ -7,9 +7,6 @@ import {
   House,
   ChevronDown,
   ChevronRight,
-  CloudCheck,
-  CloudOff,
-  CloudUpload,
   Check,
   Download,
   Timeline,
@@ -17,7 +14,6 @@ import {
   MoonStar,
   NotebookPen,
   Plus,
-  RefreshCw,
   Scale,
   Search,
   Sun,
@@ -252,14 +248,18 @@ function ChildJournal({
   const now = Math.max(tick, journal.receivedAt);
   const [online, setOnline] = useState(true);
   useEffect(() => {
-    setOnline(navigator.onLine);
+    const updateConnection = () => setOnline(navigator.onLine);
+    updateConnection();
+    window.addEventListener("online", updateConnection);
+    window.addEventListener("offline", updateConnection);
     if ("serviceWorker" in navigator)
       void navigator.serviceWorker.register("/sw.js").catch(() => {});
-    const timer = setInterval(() => {
-      setNow(Date.now());
-      setOnline(navigator.onLine);
-    }, 15000);
-    return () => clearInterval(timer);
+    const timer = setInterval(() => setNow(Date.now()), 15000);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("online", updateConnection);
+      window.removeEventListener("offline", updateConnection);
+    };
   }, []);
   const zone = namedZone(member.timezone ?? undefined) ?? deviceZone();
   const { local, time } = journalClock(zone);
@@ -420,28 +420,14 @@ function ChildJournal({
     localStorage.removeItem("moonberry-signed-in");
     window.location.replace("/login");
   }
-  const syncing = journal.syncing || (!journal.loaded && !journal.error && online);
-  const confirmed = confirmation && !journal.error;
-  const syncLabel = confirmed
-    ? confirmation
-    : syncing
-      ? "Syncing"
+  const warning =
+    journal.error === "storage"
+      ? "Enable browser storage to use the journal."
       : !online
-        ? "Offline"
-        : journal.pending.length
-          ? `${journal.pending.length} pending`
-          : journal.error
-            ? "Retry sync"
-            : "Synced";
-  const SyncIcon = confirmed
-    ? Check
-    : syncing
-      ? RefreshCw
-      : !online || journal.error
-        ? CloudOff
-        : journal.pending.length
-          ? CloudUpload
-          : CloudCheck;
+        ? "Offline. Reconnect to save and receive updates."
+        : journal.error === "sync"
+          ? "Couldn’t sync the journal."
+          : null;
   return (
     <div className="app-shell">
       <header className="app-header">
@@ -487,16 +473,6 @@ function ChildJournal({
               <span>Install</span>
             </Button>
           )}
-          <Button
-            className={`sync-status ${!online || journal.error ? "offline" : ""}`}
-            onClick={() => void journal.sync()}
-            disabled={journal.syncing}
-            aria-label={syncLabel}
-            title={syncLabel}
-          >
-            <SyncIcon size={19} className={confirmed ? "confirmed" : undefined} />
-            <span>{syncLabel}</span>
-          </Button>
           <Button className="avatar" onClick={() => setSettings("menu")} aria-label="Settings">
             {author ? author[0].toUpperCase() : "?"}
           </Button>
@@ -517,18 +493,31 @@ function ChildJournal({
               <Button onClick={() => void journal.discard(p.event.id)}>Use shared entry</Button>
             </div>
           ))}
-        {(notice || journal.error) && (
-          <div className="notice" role="status">
-            <span>{journal.error || notice}</span>
-            {!journal.error && (
-              <Button onClick={() => setNotice("")} aria-label="Dismiss message">
-                ×
+        {warning ? (
+          <div className="notice sync-warning" role="status">
+            <span>{warning}</span>
+            {online && journal.error === "sync" && (
+              <Button
+                className="text-button"
+                disabled={journal.syncing}
+                onClick={() => void journal.sync()}
+              >
+                {journal.syncing ? "Retrying…" : "Retry"}
               </Button>
             )}
           </div>
+        ) : (
+          notice && (
+            <div className="notice" role="status">
+              <span>{notice}</span>
+              <Button onClick={() => setNotice("")} aria-label="Dismiss message">
+                ×
+              </Button>
+            </div>
+          )
         )}
         {!journal.loaded ? (
-          journal.error ? null : (
+          warning ? null : (
             <p className="empty" role="status">
               Loading your journal…
             </p>
