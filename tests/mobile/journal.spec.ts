@@ -309,32 +309,40 @@ for (const state of ["awake", "asleep"] as const) {
   });
 }
 
-test("Sleep trends compare rolling days in chart and table", async ({ page }, testInfo) => {
-  const journal = await openJournal(page, "week");
+test("Sleep trends compare Last 24h and calendar days", async ({ page }, testInfo) => {
+  const now = new Date("2026-12-16T12:00:00Z");
+  await page.clock.setFixedTime(now);
+  const journal = await openJournal(page, "week", now.getTime());
   await page.locator(".snapshot.sleep").tap();
   const trend = page.locator(".trend");
   const rows = trend.locator(".sleep-period");
-  await expect(rows).toHaveCount(2);
+  await expect(rows).toHaveCount(3);
   await expect(rows.first()).toHaveAttribute("aria-pressed", "true");
-  await expect(rows.nth(1)).toContainText("Yesterday");
+  await expect(rows.first()).toContainText("Last 24h");
+  await expect(rows.nth(1)).toContainText("Today");
+  await expect(rows.nth(2)).toContainText("Yesterday");
+  await expect(trend.locator(".sleep-future")).toHaveCount(1);
+  await expect(rows.nth(1).locator(".sleep-future")).toHaveAttribute("style", /left: 50%/);
   await expect(rows.first().locator(".sleep-strip")).toHaveCSS("height", "8px");
   await expect(trend).not.toContainText("Ending");
   await trend.screenshot({ path: testInfo.outputPath("sleep-default.png") });
   await trend.getByRole("button", { name: "Show 7 days" }).tap();
-  await expect(rows).toHaveCount(7);
-  await expect(rows.last()).toContainText("No sleep logged");
+  await expect(rows).toHaveCount(8);
+
   await trend.screenshot({ path: testInfo.outputPath("sleep-chart.png") });
   await rows.nth(1).tap();
   await expect(rows.nth(1)).toHaveAttribute("aria-pressed", "true");
-  await expect(rows.nth(1)).toContainText("Longest5h 4m");
+  await expect(rows.nth(1)).toContainText("Longest1h 35m");
+  await expect(rows.nth(1)).toContainText("Later");
+  await trend.screenshot({ path: testInfo.outputPath("sleep-today.png") });
   await expect(trend.locator(".sleep-metrics")).toHaveCount(1);
   await trend.getByRole("button", { name: "Table" }).tap();
-  await expect(trend.getByRole("row")).toHaveCount(8);
+  await expect(trend.getByRole("row")).toHaveCount(9);
   await trend.screenshot({ path: testInfo.outputPath("sleep-table.png") });
-  await expect(trend.getByRole("row").nth(2)).toContainText("5h 4m");
+  await expect(trend.getByRole("row").nth(2)).toContainText("1h 35m");
   await trend.getByRole("button", { name: "Chart" }).tap();
   await trend.getByRole("button", { name: "Show less" }).tap();
-  await expect(rows).toHaveCount(2);
+  await expect(rows).toHaveCount(3);
   await expect(page.locator("body")).toHaveJSProperty("scrollWidth", page.viewportSize()!.width);
   journal.verify();
 });

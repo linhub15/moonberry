@@ -91,7 +91,7 @@ New connections use the time zone of the browser that authorized them. Existing 
 
 ### Sleep trends over MCP
 
-Call `get_sleep_trends` with `{}` for the latest seven rolling 24-hour periods, newest first. Set `days` to 1 through 30. The report uses the same time windows and sleep calculations as the chart, including ongoing sleep through the time of the request. If the connection has no known time zone, supply `timezone`.
+Call `get_sleep_trends` with `{}` for the latest seven rolling 24-hour periods, newest first. Set `days` to 1 through 30. The first window matches Last 24h in the sleep chart and includes ongoing sleep. The chart also shows local calendar days for comparison. If the connection has no known time zone, supply `timezone`.
 
 Each period includes chronological age in days and completed months at its local end date, logged sleep and longest stretch in milliseconds, wakes, feeds, measured milk and nursing counts. The [WHO guidelines for children under five](https://www.who.int/news/item/24-04-2019-to-grow-up-healthy-children-need-to-sit-less-and-play-more) give the daily range including naps. The comparison describes logged duration only. Check estimated wakes, ongoing sessions and logging gaps before interpreting it. Age is not adjusted for prematurity. Missing birthdates, ages outside the guidance, birth-clipped days, unknown wakes and absent sleep totals yield a null comparison.
 

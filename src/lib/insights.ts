@@ -74,19 +74,19 @@ export function insights(
   while (periods.length < periodCount && periods.at(-1)!.from > birth) {
     periods.push(period(periods.at(-1)!.from, day));
   }
-  const feedingDays: typeof periods = [];
+  const calendarDays: typeof periods = [];
   if (midnight) {
     let to = now;
     for (let i = 0; i < periodCount; i++) {
       const start = midnight.valueOf();
-      feedingDays.push(period(to, to - start, i === 0));
+      calendarDays.push(period(to, to - start, i === 0));
       if (start <= birth) break;
       to = start;
       midnight.subtract(1, "day").startOf("day");
     }
   }
   const snapshot = days === 1 ? last24 : period(now, days * day);
-  return { last12: period(now, 12 * hour), last24, periods, feedingDays, snapshot };
+  return { last12: period(now, 12 * hour), last24, periods, calendarDays, snapshot };
 }
 
 export function feedChanges(events: CareEvent[]) {

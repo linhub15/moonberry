@@ -768,6 +768,19 @@
     @apply mt-inline block;
     height: 8px;
   }
+  .sleep-key.later::before,
+  .sleep-strip .sleep-future {
+    background: repeating-linear-gradient(
+      135deg,
+      var(--color-surface) 0 3px,
+      color-mix(in srgb, var(--color-muted) 40%, var(--color-surface)) 3px 5px
+    );
+  }
+  .sleep-strip .sleep-future {
+    right: 0;
+    border-left: 2px solid var(--color-ink);
+    border-radius: 0;
+  }
   .sleep-strip .before-birth {
     left: 0;
     background: var(--color-surface);

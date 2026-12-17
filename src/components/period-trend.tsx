@@ -14,13 +14,23 @@ function hasSleep(p: Stats["last24"]) {
   return p.sleep > 0 || p.wakes > 0 || p.ongoing;
 }
 
-function SleepStrip({ period, sleeps }: { period: Stats["last24"]; sleeps: SleepView[] }) {
+function SleepStrip({
+  period,
+  sleeps,
+  startTime,
+  endTime,
+}: {
+  period: Stats["last24"];
+  sleeps: SleepView[];
+  startTime: number;
+  endTime: number;
+}) {
+  const span = endTime - startTime;
+  const position = (time: number) => ((time - startTime) / span) * 100 + "%";
   const { from, to } = period;
   return (
     <span aria-hidden="true" className="sleep-strip">
-      {period.partial && (
-        <span className="before-birth" style={{ width: (1 - (to - from) / day) * 100 + "%" }} />
-      )}
+      {period.partial && <span className="before-birth" style={{ width: position(from) }} />}
       {sleeps.map((s) => {
         const start = Math.max(from, s.event.start);
         const end = Math.min(to, s.end ?? to);
@@ -29,22 +39,21 @@ function SleepStrip({ period, sleeps }: { period: Stats["last24"]; sleeps: Sleep
           <span
             key={s.event.id}
             style={{
-              left: (1 - (to - start) / day) * 100 + "%",
-              width: ((end - start) / day) * 100 + "%",
+              left: position(start),
+              width: ((end - start) / span) * 100 + "%",
             }}
           />
         );
       })}
+      {to < endTime && <span className="sleep-future" style={{ left: position(to) }} />}
     </span>
   );
 }
 
-function sleepLabel(period: Stats["last24"], now: number, zone: string) {
-  if (period.to === now) return period.partial ? "Since birth" : trendLabels.lastDay;
-  const date = localDate(period.to, zone);
-  return date.isSame(localDate(now, zone).subtract(1, "day"), "day")
-    ? "Yesterday"
-    : date.format("ddd, MMM D");
+function calendarLabel(period: Stats["last24"], index: number, zone: string) {
+  if (index === 1) return "Today";
+  if (index === 2) return "Yesterday";
+  return localDate(period.from, zone).format("MMM D");
 }
 
 function SleepChart({
@@ -63,11 +72,16 @@ function SleepChart({
     <div className="sleep-chart">
       {periods.map((p, i) => {
         const active = selected === i;
+        const midnight = localDate(p.from, zone).startOf("day");
+        const startTime = i === 0 ? p.to - day : midnight.valueOf();
+        const endTime = i === 0 ? p.to : midnight.clone().add(1, "day").valueOf();
+        const label =
+          i === 0 ? (p.partial ? "Since birth" : trendLabels.lastDay) : calendarLabel(p, i, zone);
         const logged = hasSleep(p);
         const asleep = (p.estimated ? "~" : "") + duration(p.sleep);
         return (
           <Button
-            key={periods[0]!.to - p.to}
+            key={i === 0 ? "rolling" : p.from}
             className="sleep-period"
             aria-pressed={active}
             title={
@@ -79,7 +93,7 @@ function SleepChart({
           >
             <span className="flex items-center justify-between">
               <strong>
-                {sleepLabel(p, periods[0]!.to, zone)}
+                {label}
                 {i > 0 && p.partial && "*"}
               </strong>
               {!logged && (
@@ -91,6 +105,7 @@ function SleepChart({
                 <span className="sleep-legend" aria-hidden="true">
                   <span className="sleep-key">Asleep</span>
                   <span className="sleep-key awake">Awake</span>
+                  {i === 1 && <span className="sleep-key later">Later</span>}
                 </span>
               )}
               {logged && !active && <strong>{asleep}</strong>}
@@ -105,12 +120,16 @@ function SleepChart({
                 ))}
               </span>
             )}
-            {logged ? <SleepStrip period={p} sleeps={sleeps} /> : <span className="sleep-empty" />}
+            {logged ? (
+              <SleepStrip period={p} sleeps={sleeps} startTime={startTime} endTime={endTime} />
+            ) : (
+              <span className="sleep-empty" />
+            )}
             {active && logged && (
               <span className="sleep-axis">
-                <span>{clock(p.to - day)}</span>
-                <span>{clock(p.to - day / 2)}</span>
-                <span>{i === 0 ? "Now" : clock(p.to)}</span>
+                <span>{clock(startTime)}</span>
+                <span>{clock((startTime + endTime) / 2)}</span>
+                <span>{i === 0 ? "Now" : clock(endTime)}</span>
               </span>
             )}
           </Button>
@@ -136,17 +155,15 @@ export function PeriodTrend({
   const { last24, last12 } = stats;
   const food = kind === "food";
   const sleep = kind === "sleep";
-  const history = food ? stats.feedingDays : stats.periods;
+  const history = food || sleep ? stats.calendarDays : stats.periods;
   const visible = expanded ? history : history.slice(0, 2);
-  const periods = food ? [last24, ...visible] : visible;
+  const periods = food || sleep ? [last24, ...visible] : visible;
   const peak = Math.max(1, ...periods.map((p) => (food ? p.milk : p.diapers)));
   const clock = (ms: number) => localDate(ms, zone).format("h:mm A");
   function rowLabel(period: Stats["last24"], index: number) {
     if (index === 0) return kind === "diaper" ? trendLabels.now : trendLabels.lastDay;
-    if (!food) return localDate(period.to, zone).format("MMM D");
-    if (index === 1) return "Today";
-    if (index === 2) return "Yesterday";
-    return localDate(period.from, zone).format("MMM D");
+    if (kind === "diaper") return localDate(period.to, zone).format("MMM D");
+    return calendarLabel(period, index, zone);
   }
 
   const toggleHistory = history.length > 2 && (
@@ -183,10 +200,10 @@ export function PeriodTrend({
         <SleepChart periods={periods} sleeps={sleeps} zone={zone} />
       ) : (
         <>
-          {!food && (
+          {kind === "diaper" && (
             <p className="text-meta text-muted">
               24-hour periods ending at {clock(last24.to)}
-              {!sleep && periods.some((p) => p.partial) ? " · * From birthdate" : ""}
+              {periods.some((p) => p.partial) ? " · * From birthdate" : ""}
             </p>
           )}
           <table>
@@ -201,7 +218,7 @@ export function PeriodTrend({
               </tr>
             </thead>
             {periods.map((p, i) => (
-              <tbody key={food ? i : last24.to - p.to}>
+              <tbody key={i === 0 ? "rolling" : p.from}>
                 <tr>
                   <th scope="row">
                     {rowLabel(p, i)}
