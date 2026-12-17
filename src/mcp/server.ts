@@ -13,6 +13,7 @@ import {
 } from "../lib/events";
 import { memberFor } from "../lib/family";
 import { saveEvent } from "../lib/journal";
+import { recordFailure } from "../lib/monitoring";
 import { InputError, eventInstant, instant, localDay, localISO, namedZone } from "../lib/time";
 import type { Access } from "../worker";
 import { active } from "./access";
@@ -126,7 +127,10 @@ export async function serve(request: Request, auth: OAuthResourceAuth, access: A
             ],
           };
         } catch (error) {
-          if (!(error instanceof InputError)) console.warn("Journal tool failed");
+          if (!(error instanceof InputError)) {
+            recordFailure("tool");
+            console.warn("Journal tool failed");
+          }
           return {
             isError: true,
             content: [

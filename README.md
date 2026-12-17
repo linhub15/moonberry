@@ -53,6 +53,18 @@ For automation, use the pinned CLI through `pnpm exec cf`. Run `pnpm exec cf cli
 
 The tracked `cloudflare.config.ts` defines the Worker, D1 database, OAuth KV namespace, live Durable Object and required secret names. Keep secret values out of Git. Free-plan quotas are shared with other projects on the account.
 
+### Production health
+
+After deployment, run `pnpm health` with Cloudflare Analytics Engine read access to see estimated counts for the last 24 hours. The `moonberry_health` dataset starts with the first recorded point. A missing dataset or empty result cannot establish that the app is healthy.
+
+Each Worker request contributes one point with a fixed area and outcome. Cloudflare timestamps the points. The report weights sampled points by their sampling interval. The app sends no URL, query, header, identifier, request or response content, exception text or stack. Persistent Worker logging stays off.
+
+- Check `5xx` responses and uncaught `exception` counts first. Divide their sum by all outcomes for the same request area to estimate its failure rate.
+- `4xx` includes validation, sign-in and edit conflicts. `ok` covers responses below 400, including redirects and WebSocket upgrades.
+- `tool` and `notification` count separate internal failures that may occur alongside a successful HTTP response. Exclude these rows from request totals. Expected MCP input errors are excluded from tool failures.
+
+Metrics are best effort. Check Cloudflare Worker metrics for platform failures that prevent the handler from running or finishing. The report is on demand and does not send alerts.
+
 ### First-time setup and secret rotation
 
 - Run `node scripts/upload-secrets.mjs` to upload `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` from the setup helper. Check the production origin in the helper before targeting a different hostname. Routine releases preserve existing secrets.

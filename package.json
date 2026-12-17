@@ -24,6 +24,7 @@
     "check": "vp check --deny-warnings && node lint/styles.js && pnpm knip && pnpm test && pnpm build",
     "verify": "pnpm check && playwright test",
     "setup:env": "node scripts/setup-env.mjs",
+    "health": "cf analytics-engine sql query --file scripts/health.sql",
     "deploy": "node scripts/release.mjs",
     "db:migrate:local": "node scripts/migrate.mjs --local",
     "db:migrate:remote": "node scripts/migrate.mjs --remote",

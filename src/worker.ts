@@ -8,6 +8,7 @@ import app from "@tanstack/react-start/server-entry";
 import { env as bindings } from "cloudflare:workers";
 
 import { auth as sessionAuth } from "./lib/auth";
+import { monitorRequest } from "./lib/monitoring";
 import { room } from "./lib/realtime";
 export { LiveRoom } from "./live-room";
 import { lifetime } from "./mcp/access";
@@ -25,7 +26,7 @@ export interface Access {
   timezone?: string;
 }
 
-export default {
+const handler = {
   async fetch(request: Request, env: Bindings, ctx: ExecutionContext) {
     const url = new URL(request.url);
     if (url.pathname === "/api/live") {
@@ -84,5 +85,11 @@ export default {
       defaultHandler: { fetch: connections },
     });
     return provider.fetch(request, env, ctx);
+  },
+};
+
+export default {
+  fetch(request: Request, env: Bindings, ctx: ExecutionContext) {
+    return monitorRequest(request, () => handler.fetch(request, env, ctx));
   },
 };

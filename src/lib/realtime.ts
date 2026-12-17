@@ -1,6 +1,8 @@
 import "@tanstack/react-start/server-only";
 import { exports as workerExports, waitUntil } from "cloudflare:workers";
 
+import { recordFailure } from "./monitoring";
+
 export function room(household: string) {
   return workerExports.LiveRoom.getByName(household);
 }
@@ -15,6 +17,9 @@ export function notify(household: string, topic: "journal" | "family", tab: stri
         });
         if (!res.ok) throw new Error();
       })
-      .catch(() => console.warn("Live notification unavailable")),
+      .catch(() => {
+        recordFailure("notification");
+        console.warn("Live notification unavailable");
+      }),
   );
 }

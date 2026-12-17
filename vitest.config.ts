@@ -3,6 +3,7 @@ import { defineConfig } from "vitest/config";
 const nodeTests = [
   "src/lib/family_test.ts",
   "src/lib/migration_test.ts",
+  "src/lib/monitoring_test.ts",
   "src/lib/usage_test.ts",
   "src/mcp/journal-read_test.ts",
 ];
