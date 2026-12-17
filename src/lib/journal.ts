@@ -46,28 +46,6 @@ export async function saveEvent(
       409,
     );
   if (!previous && draft.deleted) return response({ error: "Entry not found" }, 404);
-  let sleepSequence: number | null = null;
-  if (draft.kind === "sleep" && !draft.deleted) {
-    const [rows, mark] = await env.DB.batch([
-      env.DB.prepare("SELECT document FROM journal_events WHERE child_id=?").bind(who.childId),
-      env.DB.prepare(
-        "SELECT COALESCE(MAX(seq),0) AS seq FROM journal_changes WHERE child_id=?",
-      ).bind(who.childId),
-    ]);
-    if (!rows || !mark?.results[0]) throw new Error("Missing journal snapshot");
-    const history = (rows.results as { document: string }[]).map((r) =>
-      readStoredEvent(JSON.parse(r.document)),
-    );
-    sleepSequence = Number((mark.results[0] as { seq: number }).seq);
-    if (overlappingSleep(draft as CareEvent, history))
-      return response(
-        {
-          error:
-            "This sleep overlaps another session. Record its wake-up first or correct the times.",
-        },
-        400,
-      );
-  }
   const now = Date.now();
   const event: CareEvent = {
     ...draft,
@@ -85,6 +63,28 @@ export async function saveEvent(
         ? [...new Set([...(previous.previousStarts ?? []), previous.start])]
         : (previous?.previousStarts ?? []),
   };
+  let sleepSequence: number | null = null;
+  if (draft.kind === "sleep" && !draft.deleted) {
+    const [rows, mark] = await env.DB.batch([
+      env.DB.prepare("SELECT document FROM journal_events WHERE child_id=?").bind(who.childId),
+      env.DB.prepare(
+        "SELECT COALESCE(MAX(seq),0) AS seq FROM journal_changes WHERE child_id=?",
+      ).bind(who.childId),
+    ]);
+    if (!rows || !mark?.results[0]) throw new Error("Missing journal snapshot");
+    const history = (rows.results as { document: string }[]).map((r) =>
+      readStoredEvent(JSON.parse(r.document)),
+    );
+    sleepSequence = Number((mark.results[0] as { seq: number }).seq);
+    if (overlappingSleep(event, history))
+      return response(
+        {
+          error:
+            "This sleep overlaps another session. Record its wake-up first or correct the times.",
+        },
+        400,
+      );
+  }
   const write =
     expected === 0
       ? await env.DB.prepare(

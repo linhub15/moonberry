@@ -8,11 +8,16 @@ import {
   matches,
   sleepViews,
   summarize,
-  validateDraft,
+  entryLimits,
+  isMilkFeed,
+  milkUnits,
+  weightUnits,
+  nursingSides,
   type CareEvent,
 } from "../lib/events";
 import { memberFor } from "../lib/family";
 import { saveEvent } from "../lib/journal";
+import { feedTypes, diaperTypes } from "../lib/labels";
 import { recordFailure } from "../lib/monitoring";
 import { InputError, eventInstant, instant, localDay, localISO, namedZone } from "../lib/time";
 import type { Access } from "../worker";
@@ -22,7 +27,7 @@ import { sleepTrends } from "./sleep-trends";
 
 const timezone = z
   .string()
-  .max(80)
+  .max(entryLimits.timezone)
   .describe("IANA time zone such as America/Edmonton. Use the user’s zone when known.")
   .optional();
 const timestamp = z.iso
@@ -39,15 +44,15 @@ const fields = {
   timezone,
   start: timestamp,
   end: timestamp.nullable(),
-  title: z.string().max(120),
-  notes: z.string().max(5000),
-  tags: z.array(z.string().max(40)).max(20),
-  foodType: z.enum(["bottle", "formula", "breast", "nursing", "solids"]),
-  diaperType: z.enum(["wet", "dirty", "mixed", "dry"]),
+  title: z.string().max(entryLimits.title),
+  notes: z.string().max(entryLimits.notes),
+  tags: z.array(z.string().max(entryLimits.tag)).max(entryLimits.tags),
+  foodType: z.enum(Object.keys(feedTypes) as (keyof typeof feedTypes)[]),
+  diaperType: z.enum(Object.keys(diaperTypes) as (keyof typeof diaperTypes)[]),
   fedAsleep: z.boolean(),
   amount: z.number().positive().nullable(),
-  unit: z.enum(["mL", "fl oz", "g", "kg"]),
-  side: z.enum(["Left", "Right", "Both", ""]),
+  unit: z.enum([...milkUnits, ...weightUnits]),
+  side: z.enum([...nursingSides, ""]),
 };
 const patch = z.strictObject(fields).partial();
 const requestId = z
@@ -339,28 +344,22 @@ export async function serve(request: Request, auth: OAuthResourceAuth, access: A
         (args.foodType || args.fedAsleep !== undefined || args.side !== undefined)) ||
       (kind !== "diaper" && args.diaperType) ||
       (kind !== "weight" && kind !== "food" && (args.unit || args.amount !== undefined)) ||
-      (kind === "food" && ["nursing", "solids"].includes(values.foodType) && args.amount != null)
+      (kind === "food" && !isMilkFeed(values.foodType) && args.amount != null)
     )
       throw new InputError("Fields do not match this event type.");
     if (kind === "food" && args.side && values.foodType !== "nursing")
       throw new InputError("Side applies only to nursing.");
-    let event;
-    try {
-      event = validateDraft(values);
-    } catch (error) {
-      throw new InputError((error as Error).message);
-    }
     if (!canWrite || !(await active(access, userId, true)))
       throw new InputError("Write access is unavailable. Check Connected apps.");
     const response = await saveEvent(
       { household_id, childId: access.childId, user_id: userId, label: caregiver },
-      { event, expectedRevision: previous?.revision ?? 0 },
+      { event: values, expectedRevision: previous?.revision ?? 0 },
       true,
     );
     const result = (await response.json()) as { error?: string; event?: CareEvent };
     if (!response.ok || !result.event)
       throw new InputError(result.error ?? "Could not save this entry.");
-    if (result.event.deleted || result.event.mutationId !== event.mutationId)
+    if (result.event.deleted || result.event.mutationId !== values.mutationId)
       throw new InputError(
         "This request was already processed and the entry has since changed. Check the journal.",
       );

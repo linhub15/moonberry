@@ -29,6 +29,7 @@ import { useOnline } from "#/hooks/use-online";
 import { useTimeline, emptyFilters, type TimelineFilters } from "#/hooks/use-timeline";
 import { authClient } from "#/lib/auth_client";
 import { type CareEvent, type Kind, csv, validateDraft, overlappingSleep } from "#/lib/events";
+import type { Timeframe } from "#/lib/insights";
 import { clearJournalCache } from "#/lib/journal-cache";
 import {
   entryContent,
@@ -248,7 +249,7 @@ function ChildJournal({
   const birth = birthTime(child.birthdate, zone);
   const history = useJournalHistory(journal.events, birth);
   const { events, sleeps, sleepMap, live, tags } = history;
-  const [timeframe, setTimeframe] = useState<(typeof snapshotWindows)[number]>(snapshotWindows[0]);
+  const [timeframe, setTimeframe] = useState<Timeframe>(snapshotWindows[0]);
   const { stats, topics, age } = useJournalSummary(
     events,
     now,

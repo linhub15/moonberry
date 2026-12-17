@@ -1,10 +1,12 @@
 import { measuredMilk, sleepViews, summarize, type CareEvent } from "./events";
+import type { snapshotWindows } from "./labels";
 import { localDate } from "./time";
 
 const hour = 3_600_000;
 const day = 24 * hour;
 
-export type SnapshotDays = 1 | 7 | 30;
+export type Timeframe = (typeof snapshotWindows)[number];
+export type SnapshotDays = Timeframe["days"];
 
 export function insights(
   events: CareEvent[],

@@ -205,3 +205,22 @@ it("normalizes weights and rejects invalid measurements", () => {
     "Enter a positive weight",
   );
 });
+
+it("accepts the exact text and tag limits and rejects overflow", () => {
+  const draft = entry("note", 0, {
+    title: "a".repeat(120),
+    notes: "b".repeat(5000),
+    tags: Array.from({ length: 20 }, (_, i) => String(i).padStart(40, "x")),
+  });
+  expect(validateDraft(draft).tags).toEqual(draft.tags);
+  for (const change of [
+    { title: draft.title + "a" },
+    { notes: draft.notes + "b" },
+    { tags: [...draft.tags, "extra"] },
+    { tags: ["x".repeat(41)] },
+  ]) {
+    expect(() => validateDraft({ ...draft, ...change })).toThrow(
+      /Invalid title|Invalid notes|Use up to 20 tags/,
+    );
+  }
+});

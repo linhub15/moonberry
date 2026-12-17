@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 
 import type { useJournalHistory } from "#/hooks/use-journal-history";
 import { duration, weightGrams, type Kind } from "#/lib/events";
-import type { insights } from "#/lib/insights";
+import type { insights, Timeframe } from "#/lib/insights";
 import { snapshotWindows, homeLabels, diaperCounts, entryContent } from "#/lib/labels";
 import { journalClock } from "#/lib/time";
 
@@ -50,7 +50,6 @@ function Snapshot({
   );
 }
 
-type Timeframe = (typeof snapshotWindows)[number];
 export function Dashboard({
   history,
   stats,

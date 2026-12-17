@@ -2,6 +2,15 @@ import { diaperTypes, entryContent, feedTypes, kinds, type Kind } from "./labels
 
 export { kinds, type Kind };
 
+export const entryLimits = { title: 120, notes: 5000, tags: 20, tag: 40, timezone: 80 } as const;
+export const milkUnits = ["mL", "fl oz"] as const;
+export const weightUnits = ["kg", "g"] as const;
+export const nursingSides = ["Left", "Right", "Both"] as const;
+
+export function isMilkFeed(foodType: string) {
+  return foodType === "breast" || foodType === "formula" || foodType === "bottle";
+}
+
 function typeLabel(labels: Readonly<Record<string, string>>, key: string) {
   return Object.hasOwn(labels, key) ? (labels[key] ?? key) : key;
 }
@@ -12,12 +21,7 @@ export function detail(e: CareEvent) {
   return "";
 }
 export function measuredMilk(e: CareEvent) {
-  if (
-    e.kind !== "food" ||
-    e.amount === null ||
-    !["breast", "formula", "bottle"].includes(e.foodType)
-  )
-    return null;
+  if (e.kind !== "food" || e.amount === null || !isMilkFeed(e.foodType)) return null;
   return e.amount * (e.unit === "fl oz" ? 29.5735295625 : 1);
 }
 export function weightGrams(e: CareEvent) {
@@ -300,21 +304,23 @@ export function validateDraft(value: unknown): EventDraft {
     throw new Error("Check the date and end time");
   if (
     !Array.isArray(v.tags) ||
-    v.tags.length > 20 ||
-    v.tags.some((t) => typeof t !== "string" || !t.trim() || t.length > 40)
+    v.tags.length > entryLimits.tags ||
+    v.tags.some((t) => typeof t !== "string" || !t.trim() || t.length > entryLimits.tag)
   )
-    throw new Error("Use up to 20 tags, each under 40 characters");
+    throw new Error(
+      `Use up to ${entryLimits.tags} tags, each at most ${entryLimits.tag} characters`,
+    );
   const foodType = str("foodType", 40),
     diaperType = str("diaperType", 20),
     unit = str("unit", 20);
-  const measured = v.kind === "food" && ["breast", "formula", "bottle"].includes(foodType);
+  const measured = v.kind === "food" && isMilkFeed(foodType);
   const amount = (!measured && v.kind !== "weight") || v.amount === null ? null : Number(v.amount);
   if (amount !== null && (!Number.isFinite(amount) || amount < 0 || amount > 100000))
     throw new Error("Invalid amount");
   if (
     v.kind === "weight" &&
     (amount === null ||
-      !["g", "kg"].includes(unit) ||
+      !weightUnits.some((u) => u === unit) ||
       amount <= 0 ||
       (unit === "kg" && amount > 100) ||
       Math.abs(
@@ -324,7 +330,7 @@ export function validateDraft(value: unknown): EventDraft {
     throw new Error("Enter a positive weight in whole grams or kg to three decimal places.");
   if (
     v.kind === "food" &&
-    (!Object.hasOwn(feedTypes, foodType) || (measured && !["mL", "fl oz"].includes(unit)))
+    (!Object.hasOwn(feedTypes, foodType) || (measured && !milkUnits.some((u) => u === unit)))
   )
     throw new Error("Check the feeding type and unit.");
   if (measured && foodType !== "bottle" && !amount) throw new Error("Enter the amount of milk.");
@@ -333,8 +339,8 @@ export function validateDraft(value: unknown): EventDraft {
   const author = str("author", 60);
   if (!author) throw new Error("Enter a caregiver name");
   const kind = v.kind as Kind;
-  const title = str("title", 120);
-  const notes = str("notes", 5000);
+  const title = str("title", entryLimits.title);
+  const notes = str("notes", entryLimits.notes);
   if ((kind === "note" || kind === "activity") && !title && !notes)
     throw new Error("Add a description");
   return {
@@ -346,8 +352,10 @@ export function validateDraft(value: unknown): EventDraft {
     notes,
     author,
     tags: [...new Set((v.tags as string[]).map((t) => t.trim().toLowerCase()))],
-    timezone: str("timezone", 80),
-    ...(end !== null && v.endTimezone !== undefined ? { endTimezone: str("endTimezone", 80) } : {}),
+    timezone: str("timezone", entryLimits.timezone),
+    ...(end !== null && v.endTimezone !== undefined
+      ? { endTimezone: str("endTimezone", entryLimits.timezone) }
+      : {}),
     foodType,
     amount,
     unit,

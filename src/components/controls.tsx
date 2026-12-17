@@ -120,5 +120,5 @@ export function Dropdown({
   );
 }
 
-export const dropdownOptions = (values: string[]) =>
+export const dropdownOptions = (values: readonly string[]) =>
   values.map((value) => ({ value, label: value }));

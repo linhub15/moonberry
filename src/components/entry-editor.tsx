@@ -3,7 +3,14 @@ import { Input } from "@base-ui/react/input";
 import { useState, type SubmitEvent } from "react";
 
 import { birthTag } from "#/lib/age-guide";
-import type { CareEvent } from "#/lib/events";
+import {
+  type CareEvent,
+  entryLimits,
+  isMilkFeed,
+  milkUnits,
+  weightUnits,
+  nursingSides,
+} from "#/lib/events";
 import { formText } from "#/lib/form-text";
 import { diaperTypes, editorLabels, entryContent, feedTypes } from "#/lib/labels";
 import { instant, journalClock } from "#/lib/time";
@@ -135,9 +142,7 @@ export function EntryEditor({
                   </Button>
                 ))}
             </div>
-            {["breast", "formula", "bottle"].includes(draft.foodType) && (
-              <Measurement draft={draft} change={change} />
-            )}
+            {isMilkFeed(draft.foodType) && <Measurement draft={draft} change={change} />}
             {draft.foodType === "nursing" && (
               <label>
                 {editorLabels.side}
@@ -147,7 +152,7 @@ export function EntryEditor({
                   change={(v) => change("side", v)}
                   items={[
                     { value: "", label: editorLabels.notRecorded },
-                    ...dropdownOptions(["Left", "Right", "Both"]),
+                    ...dropdownOptions(nursingSides),
                   ]}
                 />
               </label>
@@ -247,7 +252,7 @@ export function EntryEditor({
               ? editorLabels.meal
               : editorLabels.title}
             <Input
-              maxLength={120}
+              maxLength={entryLimits.title}
               value={draft.title}
               placeholder={
                 event.kind === "note" ? "What did you notice?" : "Optional short description"
@@ -259,7 +264,7 @@ export function EntryEditor({
             {editorLabels.notes}
             <textarea
               rows={3}
-              maxLength={5000}
+              maxLength={entryLimits.notes}
               value={draft.notes}
               placeholder="Anything you'd like to remember…"
               onChange={(e) => change("notes", e.target.value)}
@@ -348,7 +353,7 @@ function Measurement({
           label={editorLabels.unit}
           value={draft.unit}
           change={(v) => change("unit", v)}
-          items={dropdownOptions(weight ? ["kg", "g"] : ["mL", "fl oz"])}
+          items={dropdownOptions(weight ? weightUnits : milkUnits)}
         />
       </label>
     </div>
