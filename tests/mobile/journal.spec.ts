@@ -212,7 +212,7 @@ test("a caregiver update appears in the open filtered Timeline and the row opens
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
   await page.getByRole("button", { name: "Timeline", exact: true }).tap();
   await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
-  await expect(page.locator(".timeline-controls")).toContainText("Diaper");
+  await expect(page.locator(".timeline-controls [aria-pressed=true]")).toContainText("Diaper");
   await page.goBack();
   await expect(page.locator(".snapshot.diaper")).toBeVisible();
   journal.verify();
@@ -304,7 +304,7 @@ for (const state of ["awake", "asleep"] as const) {
     await editor.getByRole("button", { name: "Close" }).tap();
     await cards.first().tap();
     await expect(page.getByRole("heading", { name: "Sleep trends" })).toBeVisible();
-    await expect(page.locator(".timeline-controls")).toContainText("Sleep");
+    await expect(page.locator(".timeline-controls [aria-pressed=true]")).toContainText("Sleep");
     journal.verify();
   });
 }
@@ -428,38 +428,29 @@ test("Timeline filters preview, apply, cancel and reset in a responsive dialog",
   journal.verify();
 });
 
-test("Timeline uses the same category icons and order as Add entry", async ({ page }, testInfo) => {
-  const journal = await openJournal(page);
-  await page.getByRole("button", { name: "Add entry", exact: true }).tap();
-  const choices = await page.locator(".add-list button").evaluateAll((buttons) =>
-    buttons.map((button) => ({
-      label: button.textContent?.trim(),
-      icon: button.querySelector(".quick-icon svg")?.getAttribute("class"),
-      color: getComputedStyle(button.querySelector(".quick-icon")!).color,
-    })),
-  );
-  expect(choices).toHaveLength(6);
-  await page.getByRole("button", { name: "Close" }).tap();
+test("Timeline has a single scrollable row of category tabs", async ({ page }, testInfo) => {
+  const journal = await openJournal(page, "awake");
   await page.getByRole("button", { name: "Timeline", exact: true }).tap();
-  const category = page.getByLabel("Category", { exact: true });
-  await expect(category.locator(".category-icon svg")).toBeVisible();
-  await category.tap();
-  const options = page.getByRole("option");
-  await expect(options).toHaveCount(7);
-  await expect(options.first()).toHaveText("All entries");
+  const category = page.getByRole("group", { name: "Category" });
+  const tabs = category.getByRole("button");
+  await expect(tabs).toHaveText(["All", "Sleep", "Food", "Diaper", "Weight", "Note", "Activity"]);
+  await expect(category.locator("svg")).toHaveCount(7);
+  expect(
+    await tabs.evaluateAll(
+      (nodes) => new Set(nodes.map((n) => n.getBoundingClientRect().top)).size,
+    ),
+  ).toBe(1);
+  await expect(page.locator(".event-row").getByText("Fed while asleep")).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("categories.png"), animations: "disabled" });
-  for (const [i, choice] of choices.entries()) {
-    const option = options.nth(i + 1);
-    await expect(option).toHaveText(choice.label);
-    await expect(option.locator(".category-icon svg")).toHaveAttribute("class", choice.icon!);
-    await expect(option.locator(".category-icon")).toHaveCSS("color", choice.color);
-  }
-  await page.getByRole("option", { name: "Diaper", exact: true }).tap();
-  await expect(category).toHaveText("Diaper");
-  await expect(category.locator(".category-icon svg")).toHaveAttribute(
-    "class",
-    choices.find((c) => c.label === "Diaper")!.icon!,
-  );
+  const tab = (name: string) => category.getByRole("button", { name, exact: true });
+  await tab("Activity").tap();
+  await expect(tab("Activity")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("No entries here yet")).toBeVisible();
+  await tab("Diaper").tap();
+  await expect(page.locator(".event-row")).toHaveCount(18);
+  await tab("All").tap();
+  await expect(page.locator(".event-row")).toHaveCount(21);
+  await expect(page.locator("body")).toHaveJSProperty("scrollWidth", page.viewportSize()!.width);
   journal.verify();
 });
 
@@ -475,7 +466,7 @@ test("journal reacts to network changes without losing the selected timeline", a
   await expect(page.locator(".event-row")).toHaveCount(18);
   await context.setOffline(false);
   await expect(page.getByText(/Offline\. Reconnect/)).toBeHidden();
-  await expect(page.locator(".timeline-controls")).toContainText("Diaper");
+  await expect(page.locator(".timeline-controls [aria-pressed=true]")).toContainText("Diaper");
   journal.verify();
 });
 
@@ -642,7 +633,7 @@ test("the age guide keeps its table and references inside the sheet", async ({ p
   journal.verify();
 });
 
-test("Trends aligns care events and supports daily drill-down", async ({ page }, testInfo) => {
+test("Trends aligns care events in a combined chart", async ({ page }, testInfo) => {
   await openJournal(page, "awake");
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await button("Trends").click();
@@ -650,7 +641,7 @@ test("Trends aligns care events and supports daily drill-down", async ({ page },
   const scrub = page.locator(".trend-scrub");
   const box = (await scrub.boundingBox())!;
   const x = box.x + box.width * (1 - 149 / 1440);
-  const y = box.y + box.height / 2;
+  const y = box.y + (box.height * 1.5) / 4;
   await page.mouse.move(x, y);
   await expect(page.locator(".trend-caption")).toContainText("90 mL");
   await page.mouse.move(0, 0);
@@ -660,15 +651,16 @@ test("Trends aligns care events and supports daily drill-down", async ({ page },
   await page.screenshot({ path: testInfo.outputPath("trends-touch.png"), animations: "disabled" });
   await button("Clear selection").tap();
   await page.screenshot({ path: testInfo.outputPath("trends.png"), animations: "disabled" });
-  await page.getByText("Event details").tap();
-  await expect(page.getByText("Wake window", { exact: true })).toBeVisible();
-  await expect(page.getByText("Breast milk · 90 mL · Asleep")).toBeVisible();
+  await expect(page.getByText("Event details")).toHaveCount(0);
+  await expect(page.getByText("Total", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "Trend category" })).toHaveCount(0);
+  await expect(page.locator(".trend-lane")).toHaveCount(4);
+  await expect(page.locator(".trend-lane").first().locator(".lane-span")).toHaveCount(2);
   await button("7D").click();
   await page.screenshot({ path: testInfo.outputPath("trends-week.png"), animations: "disabled" });
   await button("Previous day").click();
   await expect(page.getByRole("slider")).toHaveValue("5");
   await button("3M").click();
-  await button("Weight").click();
   await expect(page.getByRole("slider")).toHaveValue("89");
   await button("Timeline").click();
   await button("Home").click();
@@ -679,7 +671,7 @@ test("dragging across the sleep chart previews and pins a day", async ({ page },
   await openJournal(page, "week", Date.now());
   await page.getByRole("button", { name: "Trends" }).tap();
   await page.getByRole("button", { name: "7D" }).tap();
-  await page.getByRole("group", { name: "Trend category" }).getByText("Sleep").tap();
+  await expect(page.locator(".trend-lane").first().locator(".lane-column").first()).toBeVisible();
   const slider = page.getByRole("slider");
   const box = (await page.locator(".trend-scrub:visible").boundingBox())!;
   const client = await page.context().newCDPSession(page);

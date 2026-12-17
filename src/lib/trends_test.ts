@@ -13,7 +13,7 @@ it("splits sleep at local midnight and keeps mixed diapers on both rows once", (
     { id: "sleep", kind: "sleep", start: midnight - hour, end: midnight + 2 * hour },
     { id: "mixed", kind: "diaper", start: midnight, end: null, diaperType: "mixed" },
   ] as CareEvent[];
-  const periods = trendPeriods(trendMarks(live, sleepViews(live), now, "all"), now, zone, 7);
+  const periods = trendPeriods(trendMarks(live, sleepViews(live), now), now, zone, 7);
   const yesterday = periods[5]!;
   const today = periods[6]!;
   expect(yesterday.value("Sleep")).toBe(hour);
@@ -26,17 +26,17 @@ it("splits sleep at local midnight and keeps mixed diapers on both rows once", (
   expect(today.items).toHaveLength(3);
 });
 
-it("keeps unknown sleep gaps blank and uses feeding evidence even on the sleep tab", () => {
+it("keeps unknown sleep gaps blank and aligns feeding evidence with sleep", () => {
   const live = [
     { id: "unknown", kind: "sleep", start: midnight, end: null },
     { id: "nap", kind: "sleep", start: midnight + hour, end: null },
     { id: "feed", kind: "food", start: midnight + 2 * hour },
     { id: "ongoing", kind: "sleep", start: now - hour, end: null },
   ] as CareEvent[];
-  const period = trendPeriods(trendMarks(live, sleepViews(live), now, "sleep"), now, zone, 1)[0]!;
+  const period = trendPeriods(trendMarks(live, sleepViews(live), now), now, zone, 1)[0]!;
   expect(period.value("Sleep")).toBe(2 * hour);
   expect(period.value("Awake")).toBe(3 * hour);
-  expect(period.value("Food")).toBe(0);
+  expect(period.value("Food")).toBe(1);
   expect(period.items[0]?.estimated).toBe(true);
 });
 
@@ -46,7 +46,7 @@ it("does not count a feed as following a wake inferred from that same feed", () 
     { id: "feed", kind: "food", start: midnight + hour, end: null },
   ] as CareEvent[];
   const summary = () =>
-    pattern(trendPeriods(trendMarks(live, sleepViews(live), now, "all"), now, zone, 1), "all");
+    pattern(trendPeriods(trendMarks(live, sleepViews(live), now), now, zone, 1));
   expect(summary().value).toBe("1h 0m");
   live[0]!.end = midnight + hour / 2;
   expect(summary().value).toBe("30m");
@@ -64,8 +64,8 @@ it("compares logged sleep days without treating today or missing days as full da
         end: midnight - 24 * i * hour + (i + 1) * hour,
       }) as CareEvent,
   );
-  const periods = trendPeriods(trendMarks(live, sleepViews(live), now, "sleep"), now, zone, 7);
-  expect(pattern(periods, "sleep")).toMatchObject({
+  const periods = trendPeriods(trendMarks(live, sleepViews(live), now), now, zone, 7);
+  expect(pattern(periods)).toMatchObject({
     value: "2h 0m",
     label: expect.stringContaining("3 logged days"),
   });
@@ -75,7 +75,7 @@ it("leaves full-day gaps blank before and after sleep logging resumes", () => {
   const live = [
     { id: "old", kind: "sleep", start: now - 73 * hour, end: now - 72 * hour },
   ] as CareEvent[];
-  const marks = () => trendMarks(live, sleepViews(live), now, "sleep");
+  const marks = () => trendMarks(live, sleepViews(live), now);
   expect(marks().filter((m) => m.lanes.includes("Awake"))).toHaveLength(0);
   live.push({ id: "new", kind: "sleep", start: now - 2 * hour, end: now - hour } as CareEvent);
   const periods = trendPeriods(marks(), now, zone, 7);

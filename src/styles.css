@@ -163,9 +163,7 @@
   .text-button {
     @apply min-h-touch text-detail font-control whitespace-nowrap text-accent;
   }
-  .timeline-controls .dropdown {
-    @apply p-inline;
-  }
+
   .dropdown > span:first-child {
     overflow: hidden;
     text-overflow: ellipsis;
@@ -219,10 +217,7 @@
     width: 28px;
     height: 28px;
   }
-  .category-icon.all-entries {
-    background: var(--color-accent-soft);
-    color: var(--color-accent);
-  }
+
   .food {
     --tint: var(--color-food-tint);
     --tone: var(--color-food);
@@ -278,7 +273,7 @@
     grid-template-columns: auto minmax(0, 1fr) auto;
     gap: var(--spacing-tight) var(--spacing-inline);
     margin-inline: calc(-1 * var(--row-inset));
-    padding: var(--spacing-gutter) var(--row-inset);
+    padding: 10px var(--row-inset);
   }
   .event-row + .event-row::before {
     content: "";
@@ -287,7 +282,7 @@
     border-top: 1px solid var(--color-line);
   }
   .timeline > section:last-child > .event-row:last-child {
-    margin-bottom: calc(-1 * var(--row-inset));
+    margin-bottom: -8px;
   }
   .event-time {
     @apply font-control text-ink;
@@ -1016,19 +1011,23 @@
 }
 
 @layer components {
-  .trend-tabs,
+  .timeline-controls {
+    @apply flex items-center gap-inline;
+  }
+  .timeline-tabs,
   .trend-ranges {
     @apply flex items-center gap-tight text-detail font-control text-muted;
   }
-  .trend-tabs {
+  .timeline-tabs {
+    @apply min-w-0 flex-1;
     overflow-x: auto;
     scrollbar-width: none;
   }
-  .trend-tabs button,
+  .timeline-tabs button,
   .trend-ranges button {
     @apply flex min-h-touch shrink-0 items-center justify-center gap-tight rounded-pill;
   }
-  .trend-tabs button {
+  .timeline-tabs button {
     @apply grow px-2.5;
   }
   .trend-ranges {
@@ -1037,7 +1036,7 @@
   .trend-ranges button {
     min-width: clamp(40px, 11vw, 56px);
   }
-  .trend-tabs [aria-pressed="true"] {
+  .timeline-tabs [aria-pressed="true"] {
     @apply bg-action text-on-action;
   }
   .trend-ranges [aria-pressed="true"] {
@@ -1045,14 +1044,11 @@
   }
   .trend-plot {
     @apply relative mt-stack mr-tight text-caption;
-    --label-width: 68px;
+    --label-width: 54px;
   }
   .trend-axis {
     @apply flex justify-between text-muted;
     margin-left: var(--label-width);
-  }
-  .trend-measure {
-    @apply absolute left-0 font-control;
   }
   .trend-lane {
     @apply flex items-stretch;
@@ -1061,9 +1057,6 @@
   .lane-name {
     @apply grid content-center font-control text-muted;
     width: var(--label-width);
-  }
-  .lane-name strong {
-    @apply text-meta text-ink;
   }
   .lane-track {
     @apply relative flex-1 border-b border-line;
@@ -1086,16 +1079,22 @@
     box-shadow: 0 0 0 1px var(--color-surface);
   }
   .lane-span {
-    @apply rounded-chip;
+    border-radius: 2px;
     height: 18px;
     top: calc(50% - 9px);
     min-width: 2px;
   }
+  .lane-column {
+    @apply bottom-0 flex flex-col justify-end;
+    height: 85%;
+  }
   .lane-bar {
-    bottom: 0;
+    min-height: 1px;
+  }
+  .lane-bar:first-child {
     border-radius: 4px 4px 0 0;
   }
-  .lane-bar.partial {
+  .partial .lane-bar {
     background: repeating-linear-gradient(135deg, currentColor 0 2px, transparent 2px 4px);
     border: 1px solid currentColor;
   }
@@ -1145,11 +1144,5 @@
   }
   .trend-foot {
     @apply mt-stack text-center text-caption text-muted;
-  }
-  .trend-log summary {
-    @apply min-h-touch px-inline py-stack text-detail font-control text-accent;
-  }
-  .trend-log ol {
-    @apply px-inline;
   }
 }

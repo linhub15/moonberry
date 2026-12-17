@@ -11,10 +11,10 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { AgeGuide } from "#/components/age-guide";
-import { Dropdown, Sheet } from "#/components/controls";
+import { Sheet } from "#/components/controls";
 import { Dashboard } from "#/components/dashboard";
 import { EntryEditor } from "#/components/entry-editor";
-import { categoryOptions, EntryIcon } from "#/components/entry-icon";
+import { CategoryTabs, EntryIcon } from "#/components/entry-icon";
 import { FamilySettings, type Member, type SettingsPage } from "#/components/family";
 import { FilterSheet } from "#/components/filter-sheet";
 import { JournalHeader } from "#/components/journal-header";
@@ -455,26 +455,26 @@ function ChildJournal({
           </Dashboard>
         ) : (
           <div className="timeline-view">
-            <div className="timeline-controls flex items-center gap-stack">
-              <Dropdown
-                label={timelineLabels.category}
+            <div className="timeline-controls">
+              <CategoryTabs
                 value={kind}
                 change={(v) => {
                   setLimit(30);
                   setKind(v);
                   setFilters((current) => ({ ...current, sleepFilter: "" }));
                 }}
-                items={categoryOptions}
               />
               <Button
-                className="text-button"
+                className="text-button shrink-0 justify-center phone:w-touch"
                 aria-expanded={showFilters}
                 aria-haspopup="dialog"
                 onClick={() => setShowFilters(true)}
                 aria-label={timelineLabels.filterMenu}
               >
                 <SlidersHorizontal size={17} />
-                {extraFilters ? timelineLabels.filtered : timelineLabels.filters}
+                <span className="phone:hidden">
+                  {extraFilters ? timelineLabels.filtered : timelineLabels.filters}
+                </span>
               </Button>
               {extraFilters && (
                 <Button className="text-button" onClick={resetFilters}>

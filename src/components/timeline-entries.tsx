@@ -79,6 +79,7 @@ export const TimelineEntries = memo(function TimelineEntries({
       .join(" · ");
     const summary = [
       s?.end != null && `Woke ${time(s.end)}${s.estimated ? " · estimated" : ""}`,
+      e.kind === "food" && e.fedAsleep && editorLabels.fedAsleep,
       pending && timelineLabels.pending,
     ]
       .filter(Boolean)

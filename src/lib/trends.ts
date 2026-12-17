@@ -1,8 +1,6 @@
 import { detail, duration, weightGrams, type CareEvent, type SleepView } from "./events";
 import { localDate } from "./time";
 
-export const categories = ["all", "sleep", "food", "diaper", "weight"] as const;
-export type Category = (typeof categories)[number];
 export const lanes = ["Sleep", "Awake", "Food", "Pee", "Poo", "Dry", "Weight"] as const;
 export type Lane = (typeof lanes)[number];
 type Mark = {
@@ -16,40 +14,34 @@ type Mark = {
   ongoing?: boolean;
 };
 
-export function trendMarks(
-  live: CareEvent[],
-  sleeps: SleepView[],
-  now: number,
-  category: Category,
-) {
+export function trendMarks(live: CareEvent[], sleeps: SleepView[], now: number) {
   const marks: Mark[] = [];
-  if (category === "sleep" || category === "all") {
-    for (const [i, s] of sleeps.entries()) {
-      if (s.incomplete || s.event.start > now) continue;
-      const end = Math.min(s.end ?? now, now);
+
+  for (const [i, s] of sleeps.entries()) {
+    if (s.incomplete || s.event.start > now) continue;
+    const end = Math.min(s.end ?? now, now);
+    marks.push({
+      id: s.event.id,
+      start: s.event.start,
+      end,
+      lanes: ["Sleep"],
+      label: s.end === null ? "Sleeping" : "Sleep",
+      estimated: s.estimated,
+      ongoing: s.end === null,
+    });
+    const stop = Math.min(sleeps[i + 1]?.event.start ?? now, now);
+    if (end < stop && stop - end < 86400000)
       marks.push({
-        id: s.event.id,
-        start: s.event.start,
-        end,
-        lanes: ["Sleep"],
-        label: s.end === null ? "Sleeping" : "Sleep",
-        estimated: s.estimated,
-        ongoing: s.end === null,
+        id: s.event.id + "-awake",
+        start: end,
+        end: stop,
+        lanes: ["Awake"],
+        label: "Wake window",
+        estimated: true,
       });
-      const stop = Math.min(sleeps[i + 1]?.event.start ?? now, now);
-      if (end < stop && stop - end < 86400000)
-        marks.push({
-          id: s.event.id + "-awake",
-          start: end,
-          end: stop,
-          lanes: ["Awake"],
-          label: "Wake window",
-          estimated: true,
-        });
-    }
   }
   for (const e of live) {
-    if (e.start > now || (category !== "all" && category !== e.kind)) continue;
+    if (e.start > now) continue;
     const start = e.start;
     if (e.kind === "food")
       marks.push({
@@ -125,7 +117,7 @@ function median(values: number[]) {
   );
 }
 
-export function pattern(periods: TrendPeriod[], category: Category) {
+export function pattern(periods: TrendPeriod[]) {
   const from = periods[0]!.from;
   const to = periods.at(-1)!.to;
   const items = periods.flatMap((p, i) => p.items.filter((m) => !i || m.start >= p.from));
@@ -135,7 +127,7 @@ export function pattern(periods: TrendPeriod[], category: Category) {
     m.lanes.some((l) => l === "Pee" || l === "Poo" || l === "Dry"),
   );
   const weights = items.filter((m) => m.grams !== undefined);
-  if (category === "all" && feeds.length && sleeps.length) {
+  if (feeds.length && sleeps.length) {
     const only = feeds.length === 1 ? feeds[0] : undefined;
     if (only) {
       const sleep = sleeps.find((s) => s.start <= only.start && s.end! > only.start);
@@ -164,8 +156,8 @@ export function pattern(periods: TrendPeriod[], category: Category) {
     if (feeds.length > 1 && (after || during)) {
       const wake = after >= during;
       return {
-        value: (wake ? after : during) + " of " + feeds.length,
-        label: "feeds" + (wake ? " within 30 min of a logged wake" : " during logged sleep"),
+        value: Math.round((100 * (wake ? after : during)) / feeds.length) + "%",
+        label: "of feeds" + (wake ? " within 30 min of a logged wake" : " during logged sleep"),
       };
     }
   }
@@ -198,11 +190,12 @@ export function pattern(periods: TrendPeriod[], category: Category) {
   const entries = feeds.length ? feeds : diapers;
   if (entries.length) {
     const name = feeds.length ? "feed" : "diaper change";
-    if (entries.length === 1) return { value: "1 " + name, label: entries[0]!.label };
+    if (entries.length === 1)
+      return { value: entries[0]!.label, label: "Only " + name + " logged" };
     const gaps = entries.slice(1).map((m, i) => m.start - entries[i]!.start);
     return {
       value: duration(median(gaps)),
-      label: "Median gap between " + entries.length + " logged " + name + "s",
+      label: "Median gap between logged " + name + "s",
     };
   }
   if (weights.length) {
