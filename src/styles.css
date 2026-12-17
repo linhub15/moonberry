@@ -695,19 +695,6 @@
   .sleep-options button {
     min-width: clamp(48px, 14vw, 60px);
   }
-  .sleep-summary {
-    @apply relative px-inline text-meta;
-  }
-  .sleep-date {
-    @apply flex min-h-touch items-center text-label font-emphasis;
-  }
-  .sleep-details {
-    @apply absolute top-0 right-0 flex min-h-touch items-center gap-tight px-inline text-meta font-control text-accent;
-  }
-  .sleep-session {
-    @apply py-stack text-detail;
-    border-bottom: 1px solid var(--color-line);
-  }
   .sleep-legend {
     @apply gap-gutter px-inline pb-inline;
     justify-content: center;
@@ -735,7 +722,6 @@
   }
   .sleep-period {
     @apply relative block min-h-touch w-full rounded-chip p-inline text-meta;
-    -webkit-touch-callout: none;
     font-variant-numeric: tabular-nums;
   }
   .sleep-period:active:not(:disabled) {
@@ -769,7 +755,7 @@
     background: var(--color-accent-soft);
   }
   .sleep-metrics {
-    @apply grid text-caption text-muted;
+    @apply grid px-inline text-caption text-muted;
     grid-template-columns: 2.35fr 1.8fr 1fr;
     margin-block: var(--spacing-tight) var(--spacing-gutter);
     font-variant-numeric: tabular-nums;
@@ -780,7 +766,7 @@
     line-height: 34px;
     white-space: nowrap;
   }
-  .sleep-metrics > span:first-child strong {
+  .sleep-metrics > span:nth-child(2) strong {
     color: var(--color-accent);
     font-size: clamp(22px, 6.6vw, 30px);
   }
