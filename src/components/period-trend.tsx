@@ -134,18 +134,28 @@ export function PeriodTrend({
   const [expanded, setExpanded] = useState(false);
   const [table, setTable] = useState(false);
   const { last24, last12 } = stats;
-  const periods = expanded ? stats.periods : stats.periods.slice(0, 2);
   const food = kind === "food";
   const sleep = kind === "sleep";
+  const history = food ? stats.feedingDays : stats.periods;
+  const visible = expanded ? history : history.slice(0, 2);
+  const periods = food ? [last24, ...visible] : visible;
   const peak = Math.max(1, ...periods.map((p) => (food ? p.milk : p.diapers)));
   const clock = (ms: number) => localDate(ms, zone).format("h:mm A");
-  const toggleHistory = stats.periods.length > 2 && (
+  function rowLabel(period: Stats["last24"], index: number) {
+    if (index === 0) return kind === "diaper" ? trendLabels.now : trendLabels.lastDay;
+    if (!food) return localDate(period.to, zone).format("MMM D");
+    if (index === 1) return "Today";
+    if (index === 2) return "Yesterday";
+    return localDate(period.from, zone).format("MMM D");
+  }
+
+  const toggleHistory = history.length > 2 && (
     <Button
       className={sleep ? "sleep-history" : "text-button"}
       aria-expanded={expanded}
       onClick={() => setExpanded((current) => !current)}
     >
-      {expanded ? trendLabels.showLess : `Show ${stats.periods.length} days`}
+      {expanded ? trendLabels.showLess : `Show ${history.length} days`}
       {sleep && (expanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />)}
     </Button>
   );
@@ -173,14 +183,16 @@ export function PeriodTrend({
         <SleepChart periods={periods} sleeps={sleeps} zone={zone} />
       ) : (
         <>
-          <p className="text-meta text-muted">
-            24-hour periods ending at {clock(last24.to)}
-            {!sleep && periods.some((p) => p.partial) ? " · * From birthdate" : ""}
-          </p>
+          {!food && (
+            <p className="text-meta text-muted">
+              24-hour periods ending at {clock(last24.to)}
+              {!sleep && periods.some((p) => p.partial) ? " · * From birthdate" : ""}
+            </p>
+          )}
           <table>
             <thead>
               <tr>
-                <th scope="col">{sleep ? "Day" : trendLabels.ending}</th>
+                <th scope="col">{sleep || food ? "Day" : trendLabels.ending}</th>
                 {trendHeaders[kind].map((h) => (
                   <th scope="col" key={h}>
                     {h}
@@ -189,20 +201,16 @@ export function PeriodTrend({
               </tr>
             </thead>
             {periods.map((p, i) => (
-              <tbody key={last24.to - p.to}>
+              <tbody key={food ? i : last24.to - p.to}>
                 <tr>
                   <th scope="row">
-                    {sleep && i === 0
-                      ? trendLabels.lastDay
-                      : i === 0
-                        ? trendLabels.now
-                        : localDate(p.to, zone).format("MMM D")}
+                    {rowLabel(p, i)}
                     {p.partial ? "*" : ""}
                   </th>
                   {food ? (
                     <>
                       <td>{p.feeds}</td>
-                      <td>{p.milkPerHour === null ? "N/A" : p.milk + " mL"}</td>
+                      <td>{p.milkPerHour === null && !p.milk ? "N/A" : p.milk + " mL"}</td>
                       <td>{p.milkPerHour === null ? "N/A" : p.milkPerHour.toFixed(1)}</td>
                     </>
                   ) : sleep && !hasSleep(p) ? (
@@ -240,8 +248,9 @@ export function PeriodTrend({
       )}
       {food ? (
         <p className="text-meta text-muted">
-          Hourly average is measured milk divided by 24. {trendLabels.lastDay} · {feedTypes.breast}{" "}
-          {last24.breast} mL · {feedTypes.formula} {last24.formula} mL
+          {periods.some((p) => p.partial) && "* From birthdate. "}
+          Hourly averages use elapsed hours in each period. {trendLabels.lastDay} ·{" "}
+          {feedTypes.breast} {last24.breast} mL · {feedTypes.formula} {last24.formula} mL
           {last24.unspecified > 0 && ` · Other milk ${last24.unspecified} mL`} · {feedTypes.nursing}{" "}
           {last24.nursing}
         </p>

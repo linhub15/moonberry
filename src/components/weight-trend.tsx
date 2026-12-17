@@ -9,7 +9,8 @@ export function WeightTrend({ entries, zone }: { entries: CareEvent[]; zone: str
   const values = entries.map(weightGrams);
   const min = Math.min(...values),
     max = Math.max(...values);
-  const change = weightGrams(last) - weightGrams(first);
+  const start = localDate(first.start, zone);
+  const end = localDate(last.start, zone);
   const points = entries.map((e) => ({
     entry: e,
     x: 10 + (580 * (e.start - first.start)) / (last.start - first.start || 1),
@@ -24,10 +25,6 @@ export function WeightTrend({ entries, zone }: { entries: CareEvent[]; zone: str
         <p>Add another weight to see the change.</p>
       ) : (
         <>
-          <p>
-            {change > 0 ? "+" : ""}
-            {change} g since {date(first)} · {entries.length} entries
-          </p>
           <svg
             role="img"
             aria-label={`${entryContent.weight.label} from ${values[0]} to ${values.at(-1)} grams, range ${min} to ${max} grams`}
@@ -49,12 +46,18 @@ export function WeightTrend({ entries, zone }: { entries: CareEvent[]; zone: str
           </svg>
           <div className="summary-title">
             <span>
-              {date(first)} · {values[0]} g
+              {start.format("MMM D")} · {values[0]} g
             </span>
             <span>
-              {date(last)} · {values.at(-1)} g
+              {end.format("MMM D")} · {values.at(-1)} g
             </span>
           </div>
+          {start.year() !== end.year() && (
+            <div className="summary-title text-muted">
+              <span>{start.year()}</span>
+              <span>{end.year()}</span>
+            </div>
+          )}
         </>
       )}
     </section>

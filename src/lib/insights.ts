@@ -1,4 +1,5 @@
 import { measuredMilk, sleepViews, summarize, type CareEvent } from "./events";
+import { localDate } from "./time";
 
 const hour = 3_600_000;
 const day = 24 * hour;
@@ -11,17 +12,25 @@ export function insights(
   birth: number,
   days: SnapshotDays = 1,
   periodCount = 7,
+  zone?: string,
 ) {
   const history = events.filter((e) => e.start >= birth && e.start <= now);
   const sleeps = sleepViews(history);
-  const cutoff = now - Math.max(periodCount, days) * day;
+  const midnight = zone ? localDate(now, zone).startOf("day") : null;
+  const cutoff = Math.min(
+    now - Math.max(periodCount, days) * day,
+    midnight
+      ?.clone()
+      .subtract(periodCount - 1, "day")
+      .valueOf() ?? Infinity,
+  );
   const logs = history.filter(
     (e) => !e.deleted && (e.kind === "food" || e.kind === "diaper") && e.start >= cutoff,
   );
 
-  function period(to: number, span: number) {
+  function period(to: number, span: number, includeEnd = to === now) {
     const from = Math.min(to, Math.max(birth, to - span));
-    const limit = to === now ? now + 1 : to;
+    const limit = includeEnd ? to + 1 : to;
     const entries = logs.filter((e) => e.start >= from && e.start < limit);
     const totals = summarize(entries, from, limit);
     const measured = entries.map(measuredMilk).filter((v) => v !== null);
@@ -51,7 +60,7 @@ export function insights(
       from,
       to,
       partial: to - from < span,
-      milkPerHour: measured.length ? volume / (span / hour) : null,
+      milkPerHour: measured.length && span > 0 ? volume / (span / hour) : null,
       sleep,
       longest,
       wakes,
@@ -65,8 +74,19 @@ export function insights(
   while (periods.length < periodCount && periods.at(-1)!.from > birth) {
     periods.push(period(periods.at(-1)!.from, day));
   }
+  const feedingDays: typeof periods = [];
+  if (midnight) {
+    let to = now;
+    for (let i = 0; i < periodCount; i++) {
+      const start = midnight.valueOf();
+      feedingDays.push(period(to, to - start, i === 0));
+      if (start <= birth) break;
+      to = start;
+      midnight.subtract(1, "day").startOf("day");
+    }
+  }
   const snapshot = days === 1 ? last24 : period(now, days * day);
-  return { last12: period(now, 12 * hour), last24, periods, snapshot };
+  return { last12: period(now, 12 * hour), last24, periods, feedingDays, snapshot };
 }
 
 export function feedChanges(events: CareEvent[]) {

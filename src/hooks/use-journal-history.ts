@@ -37,7 +37,7 @@ export function useJournalSummary(
   days: SnapshotDays,
 ) {
   return useMemo(() => {
-    const stats = insights(events, now, birth, days);
+    const stats = insights(events, now, birth, days, 7, zone);
     const topics = ageGuide(birthdate, zone, events, stats.last24);
     const age = babyAge(birthdate, localDate(now, zone).format("YYYY-MM-DD"));
     return { stats, topics, age };

@@ -153,3 +153,27 @@ it("keeps rolling totals independent of daily trends and preserves sleep across 
     sleep: 0,
   });
 });
+
+it("groups feeds by local midnight across a 25-hour day alongside the rolling total", () => {
+  const midnight = Date.parse("2026-11-02T00:00:00-05:00");
+  const feeds = [0, 1, 2, 26, 27].map((offset) =>
+    entry("food", 0, {
+      start: midnight + (1 - offset) * hour,
+      foodType: "formula",
+      amount: 50,
+      unit: "mL",
+    }),
+  );
+  const stats = insights(feeds, midnight + hour, -Infinity, 1, 7, "America/New_York");
+  expect(stats.last24.milk).toBe(150);
+  expect(stats.feedingDays).toHaveLength(7);
+  expect(stats.feedingDays[0]).toMatchObject({ milk: 100, milkPerHour: 100 });
+  expect(stats.feedingDays[1]).toMatchObject({ milk: 100, milkPerHour: 4 });
+  expect(stats.feedingDays[2]?.milk).toBe(50);
+
+  const atMidnight = insights(feeds, midnight, midnight - hour, 1, 7, "America/New_York");
+  expect(atMidnight.feedingDays).toMatchObject([
+    { milk: 50, milkPerHour: null },
+    { milk: 50, partial: true },
+  ]);
+});

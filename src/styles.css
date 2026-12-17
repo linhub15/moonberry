@@ -768,9 +768,6 @@
     @apply mt-inline block;
     height: 8px;
   }
-  .sleep-period[aria-pressed="true"] .sleep-strip {
-    height: 14px;
-  }
   .sleep-strip .before-birth {
     left: 0;
     background: var(--color-surface);

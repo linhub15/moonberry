@@ -6,7 +6,7 @@ import type { CareEvent } from "../../src/lib/events";
 
 async function openJournal(
   page: Page,
-  scenario?: "awake" | "asleep" | "month" | "week",
+  scenario?: "awake" | "asleep" | "month" | "week" | "weight",
   now = Date.now(),
 ) {
   const child = {
@@ -52,7 +52,12 @@ async function openJournal(
   if (!latest || !oldest) throw new Error("Expected sample entries");
   oldest.notes = "";
   oldest.title = "Changed after a long walk around the neighbourhood";
-  if (scenario === "month") {
+  if (scenario === "weight") {
+    events.push(
+      { ...diaper(1440), kind: "weight", diaperType: "", amount: 3300, unit: "g" },
+      { ...diaper(60), kind: "weight", diaperType: "", amount: 3280, unit: "g" },
+    );
+  } else if (scenario === "month") {
     for (const hours of [36, 240]) {
       const event = diaper(hours * 60);
       events.push(
@@ -312,6 +317,7 @@ test("Sleep trends compare rolling days in chart and table", async ({ page }, te
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toHaveAttribute("aria-pressed", "true");
   await expect(rows.nth(1)).toContainText("Yesterday");
+  await expect(rows.first().locator(".sleep-strip")).toHaveCSS("height", "8px");
   await expect(trend).not.toContainText("Ending");
   await trend.screenshot({ path: testInfo.outputPath("sleep-default.png") });
   await trend.getByRole("button", { name: "Show 7 days" }).tap();
@@ -564,7 +570,29 @@ test("Home totals follow the selected timeframe without changing the 12h compari
   journal.verify();
 });
 
-test("Food trends use the editor's feeding labels", async ({ page }) => {
+for (const day of ["2026-01-01", "2026-01-02"]) {
+  test(`Weight trend keeps years separate on ${day}`, async ({ page }, testInfo) => {
+    const now = new Date(day + "T12:00:00Z");
+    await page.clock.setFixedTime(now);
+    const journal = await openJournal(page, "weight", now.getTime());
+    await page.locator(".snapshot.weight").tap();
+    const trend = page.locator(".trend");
+    const labels = trend.locator(".summary-title");
+    const crossesYear = day === "2026-01-01";
+    await expect(labels.first().locator("span")).toHaveText(
+      crossesYear ? ["Dec 31 · 3300 g", "Jan 1 · 3280 g"] : ["Jan 1 · 3300 g", "Jan 2 · 3280 g"],
+    );
+    await expect(labels).toHaveCount(crossesYear ? 2 : 1);
+    if (crossesYear) await expect(labels.last().locator("span")).toHaveText(["2025", "2026"]);
+    await expect(trend).not.toContainText("since");
+    await trend.screenshot({ path: testInfo.outputPath("weight.png") });
+    journal.verify();
+  });
+}
+
+test("Food trends show calendar days and the editor's feeding labels", async ({
+  page,
+}, testInfo) => {
   const journal = await openJournal(page, "awake");
   await page.getByRole("button", { name: "Add entry", exact: true }).tap();
   await page.getByRole("dialog").getByRole("button", { name: "Food" }).tap();
@@ -573,7 +601,11 @@ test("Food trends use the editor's feeding labels", async ({ page }) => {
   const formula = await choices.getByRole("button", { name: "Formula" }).innerText();
   await page.getByRole("button", { name: "Close" }).tap();
   await page.locator(".snapshot.food").tap();
-  await expect(page.locator(".trend")).toContainText(`${breast} 90 mL · ${formula} 0 mL`);
+  const trend = page.locator(".trend");
+  await expect(trend.getByRole("rowheader")).toHaveText(["Last 24h", "Today", "Yesterday"]);
+  await expect(trend).not.toContainText("periods ending");
+  await trend.screenshot({ path: testInfo.outputPath("feeding.png") });
+  await expect(trend).toContainText(`${breast} 90 mL · ${formula} 0 mL`);
   journal.verify();
 });
 
