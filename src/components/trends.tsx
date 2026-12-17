@@ -11,7 +11,7 @@ import {
   pattern,
   trendMarks,
   trendPeriods,
-  weightSeries,
+  measurementSeries,
   type Lane,
 } from "#/lib/trends";
 
@@ -29,6 +29,7 @@ const colors = {
   Poo: "note",
   Dry: "muted",
   Weight: "weight",
+  Height: "height",
 };
 function laneColor(row: Lane) {
   const tone = "var(--color-" + colors[row] + ")";
@@ -38,39 +39,45 @@ type Period = ReturnType<typeof trendPeriods>[number];
 const dotLanes = ["Food", "Pee", "Poo", "Dry"] as const;
 const mlLabel = (n: number) => Math.round(n) + " mL";
 
-function WeightOverlay({
-  weights,
+function MeasurementOverlay({
+  lane,
+  shared,
+  series,
   cursor,
 }: {
-  weights: ReturnType<typeof weightSeries>;
+  lane: "Weight" | "Height";
+  shared: boolean;
+  series: ReturnType<typeof measurementSeries>;
   cursor: number | null;
 }) {
-  const values = weights.map((p) => p.grams);
+  const { points, line } = series;
+  const values = line.map((p) => p.value);
   const low = Math.min(...values);
   const high = Math.max(...values);
   const span = Math.max(high - low, high * 0.1);
-  const y = (grams: number) => 55 - (56 * (grams - (low + high) / 2)) / span;
+  const center = shared ? (lane === "Height" ? 75 : 49) : 55;
+  const y = (value: number) => center - ((shared ? 20 : 56) * (value - (low + high) / 2)) / span;
   return (
-    <div className="weight-line" style={{ color: laneColor("Weight") }}>
-      {weights.length > 1 && (
+    <div className="measurement-line" data-measurement={lane} style={{ color: laneColor(lane) }}>
+      {line.length > 1 && (
         <svg viewBox="0 0 100 100" preserveAspectRatio="none">
           <polyline
-            points={weights.map((p) => p.x + "," + y(p.grams)).join(" ")}
+            points={line.map((p) => p.x + "," + y(p.value)).join(" ")}
             fill="none"
             stroke="currentColor"
             strokeWidth="1.5"
-            strokeDasharray="5 4"
+            strokeDasharray={lane === "Height" ? "2 3" : "5 4"}
             strokeOpacity="0.65"
             vectorEffect="non-scaling-stroke"
           />
         </svg>
       )}
-      {weights.map((p) => (
+      {points.map((p) => (
         <span
           key={p.id}
-          className="weight-point"
+          className="measurement-point"
           data-selected={cursor === p.time}
-          style={{ left: p.x + "%", top: y(p.grams) + "%" }}
+          style={{ left: p.x + "%", top: y(p.value) + "%" }}
         />
       ))}
     </div>
@@ -88,7 +95,16 @@ function CombinedPlot({
 }) {
   const day = days.length === 1;
   const series = useMemo(() => milkSeries(periods), [periods]);
-  const weights = useMemo(() => weightSeries(periods), [periods]);
+  const measurements = useMemo(
+    () =>
+      (["Weight", "Height"] as const)
+        .map((lane) => ({
+          lane,
+          series: measurementSeries(periods, lane),
+        }))
+        .filter(({ series }) => series.points.length),
+    [periods],
+  );
   const measured = series.filter((p) => p.ml !== null);
   const labels = new Set<string>();
   let lastLabel = Infinity;
@@ -101,7 +117,7 @@ function CombinedPlot({
   const peak = Math.max(1, ...measured.map((p) => p.ml!));
   const y = (n: number) => 88 - (68 * n) / peak;
   const hasSleep = days.some((p) => p.value("Sleep") || p.value("Awake"));
-  if (!hasSleep && !measured.length && !weights.length) return null;
+  if (!hasSleep && !measured.length && !measurements.length) return null;
   const segments = days.flatMap((p, i) =>
     p.items.flatMap((m) => {
       if (m.end === undefined) return [];
@@ -131,9 +147,18 @@ function CombinedPlot({
             {day ? "Milk · mL" : "Avg mL/feed"}
           </span>
         )}
-        {!!weights.length && (
-          <span className="weight-key" style={{ color: laneColor("Weight") }}>
-            Weight · kg
+        {!!measurements.length && (
+          <span className="flex items-center gap-stack">
+            {measurements.map(({ lane }) => (
+              <span
+                key={lane}
+                className="measurement-key"
+                data-measurement={lane}
+                style={{ color: laneColor(lane) }}
+              >
+                {lane} · {lane === "Height" ? "cm" : "kg"}
+              </span>
+            ))}
           </span>
         )}
       </div>
@@ -147,7 +172,15 @@ function CombinedPlot({
             />
           ))}
         </div>
-        {!!weights.length && <WeightOverlay weights={weights} cursor={cursor} />}
+        {measurements.map(({ lane, series }) => (
+          <MeasurementOverlay
+            key={lane}
+            lane={lane}
+            series={series}
+            shared={measurements.length > 1}
+            cursor={cursor}
+          />
+        ))}
         {!!measured.length && (
           <div className="milk-line" style={{ color: laneColor("Food") }}>
             <svg viewBox="0 0 100 100" preserveAspectRatio="none">
@@ -272,7 +305,7 @@ function Chart({ days, zone, now }: { days: Period[]; zone: string; now: number 
       (m) =>
         (row
           ? m.lanes.includes(row) && m.milk === undefined
-          : m.milk !== undefined || m.grams !== undefined) &&
+          : m.milk !== undefined || m.measurement !== undefined) &&
         m.end === undefined &&
         (Math.abs(m.start - target) * rect.width) / (to - from) < 14,
     );
@@ -304,6 +337,7 @@ function Chart({ days, zone, now }: { days: Period[]; zone: string; now: number 
     if (current.milk !== null) notes.push(mlLabel(current.milk) + " per feed");
     if (current.value("Sleep")) notes.push(duration(current.value("Sleep")) + " asleep");
     if (current.value("Weight")) notes.push(current.value("Weight") / 1000 + " kg");
+    if (current.value("Height")) notes.push(current.value("Height") + " cm");
     for (const row of rows) {
       const n = current.items.filter((m) => m.lanes.includes(row) && m.milk === undefined).length;
       if (n) notes.push(n + " " + (row === "Food" ? "other feeds" : row.toLowerCase()));

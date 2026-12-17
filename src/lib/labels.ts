@@ -2,6 +2,7 @@ export const entryContent = {
   food: { label: "Food", icon: "Milk" },
   diaper: { label: "Diaper", icon: "Baby" },
   weight: { label: "Weight", icon: "Scale" },
+  height: { label: "Height", icon: "Ruler" },
   sleep: { label: "Sleep", icon: "MoonStar" },
   note: { label: "Note", icon: "NotebookPen" },
   activity: { label: "Activity", icon: "ToyBrick" },
@@ -53,7 +54,7 @@ export const homeLabels = {
   wokeUp: "Woke up",
   fellAsleep: "Fell asleep",
   noneLogged: "None logged",
-  noMeasurements: "No measurements",
+  measurements: "Latest measurements",
   noVolume: "No volume",
 } as const;
 

@@ -86,7 +86,7 @@ function fresh(kind: Kind, author: string, zone: string): CareEvent {
     timezone: zone,
     foodType: "breast",
     amount: null,
-    unit: kind === "weight" ? "kg" : "mL",
+    unit: kind === "weight" ? "kg" : kind === "height" ? "cm" : "mL",
     side: "",
     diaperType: "wet",
     fedAsleep: false,

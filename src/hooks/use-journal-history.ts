@@ -16,6 +16,7 @@ export function useJournalHistory(history: CareEvent[], birth: number) {
       events,
       live,
       sleeps,
+      lastHeight: live.find((entry) => entry.kind === "height"),
       lastWeight,
       priorWeight,
       sleepMap: new Map(sleeps.map((sleep) => [sleep.event.id, sleep])),

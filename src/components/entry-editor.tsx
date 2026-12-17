@@ -167,6 +167,22 @@ export function EntryEditor({
             </label>
           </>
         )}
+        {event.kind === "height" && (
+          <label>
+            {entryContent.height.label} (cm)
+            <Input
+              type="number"
+              inputMode="decimal"
+              required
+              min="0.1"
+              step="0.1"
+              value={draft.amount ?? ""}
+              onChange={(e) =>
+                change("amount", e.target.value === "" ? null : Number(e.target.value))
+              }
+            />
+          </label>
+        )}
         {event.kind === "weight" && (
           <>
             <Measurement draft={draft} change={change} />

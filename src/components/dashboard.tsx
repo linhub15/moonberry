@@ -73,7 +73,8 @@ export function Dashboard({
   onSleep: () => void;
   children: ReactNode;
 }) {
-  const { active, latestSleep, lastFood, lastDiaper, lastWeight, priorWeight } = history;
+  const { active, latestSleep, lastFood, lastDiaper, lastHeight, lastWeight, priorWeight } =
+    history;
   const { local, time } = journalClock(zone);
   const { snapshot, last12 } = stats;
   const latestWake = latestSleep?.end ?? null;
@@ -157,26 +158,39 @@ export function Dashboard({
           <small>12h · {diaperCounts(last12)}</small>
         </Snapshot>
       </div>
-      <h2 className="flex min-h-touch items-center px-tight text-meta font-control text-muted">
-        {homeLabels.measurement}
-      </h2>
-      <Snapshot
-        kind="weight"
-        open={openTimeline}
-        detail={lastWeight ? local(lastWeight.start).format("MMM D") : homeLabels.noMeasurements}
-      >
-        {lastWeight && (
-          <>
-            {weightGrams(lastWeight) / 1000} kg
-            {gain !== null && priorWeight && (
-              <small>
-                {gain > 0 ? "+" : ""}
-                {gain} g since {local(priorWeight.start).format("MMM D")}
-              </small>
+      {(lastWeight || lastHeight) && (
+        <>
+          <h2 className="flex min-h-touch items-center px-tight text-meta font-control text-muted">
+            {lastWeight && lastHeight ? homeLabels.measurements : homeLabels.measurement}
+          </h2>
+          <div className="grid gap-stack phone:gap-inline">
+            {lastWeight && (
+              <Snapshot
+                kind="weight"
+                open={openTimeline}
+                detail={local(lastWeight.start).format("MMM D")}
+              >
+                {weightGrams(lastWeight) / 1000} kg
+                {gain !== null && priorWeight && (
+                  <small>
+                    {gain > 0 ? "+" : ""}
+                    {gain} g since {local(priorWeight.start).format("MMM D")}
+                  </small>
+                )}
+              </Snapshot>
             )}
-          </>
-        )}
-      </Snapshot>
+            {lastHeight && (
+              <Snapshot
+                kind="height"
+                open={openTimeline}
+                detail={local(lastHeight.start).format("MMM D")}
+              >
+                {lastHeight.amount} cm
+              </Snapshot>
+            )}
+          </div>
+        </>
+      )}
       {children}
     </div>
   );

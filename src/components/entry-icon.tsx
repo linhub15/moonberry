@@ -1,17 +1,17 @@
 import { Button } from "@base-ui/react/button";
-import { Baby, Milk, MoonStar, NotebookPen, Scale, Timeline, ToyBrick } from "lucide-react";
+import { Baby, Milk, MoonStar, NotebookPen, Ruler, Scale, Timeline, ToyBrick } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import { entryContent, type Kind, timelineLabels } from "#/lib/labels";
 
-const icons = { Baby, Milk, MoonStar, NotebookPen, Scale, ToyBrick };
+const icons = { Baby, Milk, MoonStar, NotebookPen, Ruler, Scale, ToyBrick };
 
 export function EntryIcon({ kind, size }: { kind: Kind; size?: number }) {
   const Icon = icons[entryContent[kind].icon];
   return <Icon aria-hidden="true" size={size} />;
 }
 
-const tabs = ["", "sleep", "food", "diaper", "weight", "note", "activity"] as const;
+const tabs = ["", "sleep", "food", "diaper", "weight", "height", "note", "activity"] as const;
 
 export function CategoryTabs({ value, change }: { value: string; change: (next: string) => void }) {
   const selected = useRef<HTMLButtonElement>(null);

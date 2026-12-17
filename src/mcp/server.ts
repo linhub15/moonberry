@@ -51,7 +51,7 @@ const fields = {
   diaperType: z.enum(Object.keys(diaperTypes) as (keyof typeof diaperTypes)[]),
   fedAsleep: z.boolean(),
   amount: z.number().positive().nullable(),
-  unit: z.enum([...milkUnits, ...weightUnits]),
+  unit: z.enum([...milkUnits, ...weightUnits, "cm"]),
   side: z.enum([...nursingSides, ""]),
 };
 const patch = z.strictObject(fields).partial();
@@ -311,7 +311,7 @@ export async function serve(request: Request, auth: OAuthResourceAuth, access: A
       tags: [],
       foodType: "",
       diaperType: "",
-      unit: "mL",
+      unit: kind === "height" ? "cm" : "mL",
       side: "",
       amount: null,
       fedAsleep: false,
@@ -343,7 +343,10 @@ export async function serve(request: Request, auth: OAuthResourceAuth, access: A
       (kind !== "food" &&
         (args.foodType || args.fedAsleep !== undefined || args.side !== undefined)) ||
       (kind !== "diaper" && args.diaperType) ||
-      (kind !== "weight" && kind !== "food" && (args.unit || args.amount !== undefined)) ||
+      (kind !== "height" &&
+        kind !== "weight" &&
+        kind !== "food" &&
+        (args.unit || args.amount !== undefined)) ||
       (kind === "food" && !isMilkFeed(values.foodType) && args.amount != null)
     )
       throw new InputError("Fields do not match this event type.");
@@ -367,7 +370,7 @@ export async function serve(request: Request, auth: OAuthResourceAuth, access: A
   }
   tool(
     "log_event",
-    "Save a new event immediately. Start defaults to now. Specify foodType for feeds, diaperType for diapers, and unit for weight. Milk defaults to mL.",
+    "Save a new event immediately. Start defaults to now. Specify foodType for feeds, diaperType for diapers, and unit for weight. Milk defaults to mL. Height uses cm.",
     { kind: z.enum(kinds), requestId, ...patch.shape },
     ({ kind, requestId, ...args }, _, zone) => writeEntry(args, kind, zone, undefined, requestId),
     true,

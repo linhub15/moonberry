@@ -80,6 +80,15 @@ async function openJournal(
         unit: "g",
       });
     }
+    for (const day of [0, 4]) {
+      events.push({
+        ...diaper(day * 1440 + 180),
+        kind: "height",
+        diaperType: "",
+        amount: 52 - day / 4,
+        unit: "cm",
+      });
+    }
     for (let day = 1; day < 30; day++) {
       for (let feed = 0; feed < 5; feed++) {
         const ago = day * 1440 + feed * 250 + 60;
@@ -103,6 +112,22 @@ async function openJournal(
     );
   } else if (scenario === "month") {
     for (const hours of [36, 240]) {
+      events.push(
+        {
+          ...diaper(hours * 60),
+          kind: "weight",
+          diaperType: "",
+          amount: hours === 36 ? 3500 : 3300,
+          unit: "g",
+        },
+        {
+          ...diaper(hours * 60),
+          kind: "height",
+          diaperType: "",
+          amount: hours === 36 ? 53 : 51,
+          unit: "cm",
+        },
+      );
       const event = diaper(hours * 60);
       events.push(
         event,
@@ -237,6 +262,7 @@ test("a caregiver update appears in the open filtered Timeline and the row opens
   page,
 }) => {
   const journal = await openJournal(page);
+  await expect(page.getByText(/Latest measurements?/)).toHaveCount(0);
   await page.locator(".snapshot.diaper").tap();
   await expect(page.locator(".event-row")).toHaveCount(18);
   journal.remoteDiaper();
@@ -259,6 +285,24 @@ test("a caregiver update appears in the open filtered Timeline and the row opens
   await expect(page.locator(".timeline-controls [aria-pressed=true]")).toContainText("Diaper");
   await page.goBack();
   await expect(page.locator(".snapshot.diaper")).toBeVisible();
+  journal.verify();
+});
+
+test("height appears on Home after saving and opens its timeline", async ({ page }, testInfo) => {
+  const journal = await openJournal(page, "awake");
+  const card = page.locator(".snapshot.height");
+  await expect(card).toHaveCount(0);
+  await page.getByRole("button", { name: "Add entry", exact: true }).tap();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("button", { name: "Height" }).tap();
+  await sheet.getByRole("spinbutton", { name: "Height (cm)" }).fill("52.3");
+  await sheet.getByRole("button", { name: "Save entry" }).tap();
+  await expect(card).toContainText("52.3 cm");
+  await expect.poll(journal.edited).toMatchObject({ kind: "height", amount: 52.3, unit: "cm" });
+  await card.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("height.png") });
+  await card.tap();
+  await expect(page.locator(".event-row")).toContainText("52.3 cm");
   journal.verify();
 });
 
@@ -510,8 +554,17 @@ test("Timeline has a single scrollable row of category tabs", async ({ page }, t
   await page.getByRole("button", { name: "Timeline", exact: true }).tap();
   const category = page.getByRole("group", { name: "Category" });
   const tabs = category.getByRole("button");
-  await expect(tabs).toHaveText(["All", "Sleep", "Food", "Diaper", "Weight", "Note", "Activity"]);
-  await expect(category.locator("svg")).toHaveCount(7);
+  await expect(tabs).toHaveText([
+    "All",
+    "Sleep",
+    "Food",
+    "Diaper",
+    "Weight",
+    "Height",
+    "Note",
+    "Activity",
+  ]);
+  await expect(category.locator("svg")).toHaveCount(8);
   expect(
     await tabs.evaluateAll(
       (nodes) => new Set(nodes.map((n) => n.getBoundingClientRect().top)).size,
@@ -617,7 +670,7 @@ test("Timeline groups entries across midnight and pins the current day", async (
   journal.verify();
 });
 
-test("Home totals follow the selected timeframe without changing the 12h comparison or weight", async ({
+test("Home totals follow the selected timeframe without changing the 12h comparison or latest measurements", async ({
   page,
 }, testInfo) => {
   const journal = await openJournal(page, "month");
@@ -639,6 +692,7 @@ test("Home totals follow the selected timeframe without changing the 12h compari
     await expect(page.locator(".snapshot.diaper [data-testid=metric] small")).toHaveText(
       "12h · 18 pee · 0 poo",
     );
+    await expect(page.locator(".snapshot.height")).toContainText("53 cm");
     await expect(page.locator(".snapshot.weight")).toHaveText(weight, { useInnerText: true });
     if (count === 20)
       await page.screenshot({ path: testInfo.outputPath("month.png"), animations: "disabled" });
@@ -789,16 +843,26 @@ test("measured milk follows sleep timing and mixed changes appear in both dot ro
   await openJournal(page, "milk", now.getTime());
   await page.getByRole("button", { name: "Trends" }).tap();
   await expect(page.locator(".milk-point")).toHaveCount(7);
-  await expect(page.locator(".weight-point")).toHaveCount(1);
-  await expect(page.locator(".weight-line polyline")).toHaveCount(0);
+  for (const lane of ["Weight", "Height"]) {
+    const overlay = page.locator(`.measurement-line[data-measurement="${lane}"]`);
+    await expect(overlay.locator(".measurement-point")).toHaveCount(1);
+    await expect(overlay.locator("polyline")).toHaveAttribute("points", /^0,\S+ \S+$/);
+  }
   await expect(page.locator(".milk-line path")).toHaveAttribute("d", /M.*L/);
   await expect(page.locator('[data-lane="Pee"] .lane-point')).toHaveCount(7);
   await expect(page.locator('[data-lane="Poo"] .lane-point')).toHaveCount(3);
   await page.screenshot({ path: testInfo.outputPath("milk.png"), animations: "disabled" });
   await page.getByRole("button", { name: "1W" }).tap();
   await expect(page.locator(".milk-point")).toHaveCount(7);
-  await expect(page.locator(".weight-point")).toHaveCount(2);
-  await expect(page.locator(".weight-line polyline")).toHaveAttribute("points", /^\S+ \S+$/);
+  await expect(
+    page.locator('.measurement-line[data-measurement="Weight"] .measurement-point'),
+  ).toHaveCount(2);
+  await expect(
+    page.locator('.measurement-line[data-measurement="Weight"] polyline'),
+  ).toHaveAttribute("points", /^\S+ \S+$/);
+  const height = page.locator('.measurement-line[data-measurement="Height"]');
+  await expect(height.locator(".measurement-point")).toHaveCount(2);
+  await expect(height.locator("polyline")).toHaveAttribute("points", /^\S+ \S+$/);
   await expect(page.locator(".milk-value").last()).toHaveText("104");
   await page.screenshot({ path: testInfo.outputPath("milk-week.png"), animations: "disabled" });
   await page.getByRole("button", { name: "1M" }).tap();
@@ -809,8 +873,9 @@ test("measured milk follows sleep timing and mixed changes appear in both dot ro
   }
   await page.getByRole("button", { name: "Previous period" }).tap();
   await expect(page.locator(".trend-caption")).toContainText("mL per feed");
-  await expect(page.locator(".trend-caption")).not.toContainText("kg");
+  await expect(page.locator(".trend-caption")).not.toContainText(/kg|cm/);
   await page.getByRole("button", { name: "Previous period" }).tap();
   await expect(page.locator(".trend-caption")).toContainText("3.28 kg");
+  await expect(page.locator(".trend-caption")).toContainText("51 cm");
   await page.screenshot({ path: testInfo.outputPath("milk-period.png"), animations: "disabled" });
 });

@@ -191,6 +191,14 @@ it("keeps unclassified bottles separate and never invents a nursing volume", () 
   });
   expect(validateDraft(data[2]).amount).toBeNull();
 });
+it("stores height in centimetres to the nearest millimetre", () => {
+  const height = entry("height", 0, { amount: 52.3, unit: "cm" });
+  expect(validateDraft(height)).toMatchObject({ kind: "height", amount: 52.3, unit: "cm" });
+  for (const amount of [null, 0, -1, 52.34])
+    expect(() => validateDraft({ ...height, amount })).toThrow(/height|Invalid amount/);
+  expect(() => validateDraft({ ...height, unit: "kg" })).toThrow("height");
+});
+
 it("normalizes weights and rejects invalid measurements", () => {
   expect(weightGrams(entry("weight", 0, { amount: 4.125, unit: "kg" }))).toBe(4125);
   expect(weightGrams(entry("weight", 1, { amount: 4125, unit: "g" }))).toBe(4125);

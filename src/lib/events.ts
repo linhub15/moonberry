@@ -314,9 +314,14 @@ export function validateDraft(value: unknown): EventDraft {
     diaperType = str("diaperType", 20),
     unit = str("unit", 20);
   const measured = v.kind === "food" && isMilkFeed(foodType);
-  const amount = (!measured && v.kind !== "weight") || v.amount === null ? null : Number(v.amount);
+  const amount =
+    (!measured && v.kind !== "weight" && v.kind !== "height") || v.amount === null
+      ? null
+      : Number(v.amount);
   if (amount !== null && (!Number.isFinite(amount) || amount < 0 || amount > 100000))
     throw new Error("Invalid amount");
+  if (v.kind === "height" && (unit !== "cm" || !amount || !Number.isInteger(amount * 10)))
+    throw new Error("Enter a positive height in cm with up to one decimal place.");
   if (
     v.kind === "weight" &&
     (amount === null ||

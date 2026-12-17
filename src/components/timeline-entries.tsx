@@ -71,7 +71,9 @@ export const TimelineEntries = memo(function TimelineEntries({
           ? duration(e.end - e.start)
           : null,
       e.amount !== null &&
-      (e.kind === "weight" || (e.kind === "food" && !["nursing", "solids"].includes(e.foodType)))
+      (e.kind === "weight" ||
+        e.kind === "height" ||
+        (e.kind === "food" && !["nursing", "solids"].includes(e.foodType)))
         ? `${e.amount} ${e.unit}`
         : null,
     ]

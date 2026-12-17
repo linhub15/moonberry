@@ -1,7 +1,14 @@
 import { expect, it } from "vitest";
 
 import { sleepViews, type CareEvent } from "./events";
-import { chartPeriods, milkSeries, pattern, trendMarks, trendPeriods } from "./trends";
+import {
+  chartPeriods,
+  measurementSeries,
+  milkSeries,
+  pattern,
+  trendMarks,
+  trendPeriods,
+} from "./trends";
 
 const hour = 3600000;
 const midnight = Date.UTC(2025, 10, 2, 6);
@@ -118,4 +125,28 @@ it("averages only measured feeds, converting ounces and leaving missing periods 
   expect(series(30)).toHaveLength(15);
   expect(series(30).at(-1)?.ml).toBeCloseTo(103.05);
   expect(series(90).at(-1)?.ml).toBeCloseTo(103.05);
+});
+
+it("clips the line from the last earlier reading without adding a measurement", () => {
+  const live = [
+    [48, 47],
+    [30, 50],
+    [18, 52],
+  ].map(([ago, amount]) => ({
+    id: String(ago),
+    kind: "height",
+    start: now - ago! * hour,
+    amount,
+    unit: "cm",
+  })) as CareEvent[];
+  const series = (events: CareEvent[]) =>
+    measurementSeries(
+      chartPeriods(trendPeriods(trendMarks(events, [], now), now, zone, 1)),
+      "Height",
+    );
+  const { line, points } = series(live);
+  expect(line[0]).toEqual({ x: 0, value: 51 });
+  expect(points).toMatchObject([{ x: 25, value: 52 }]);
+  expect(series(live.slice(0, 2)).line).toEqual([]);
+  expect(series(live.slice(2)).line).toHaveLength(1);
 });

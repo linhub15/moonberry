@@ -8,7 +8,7 @@ import {
 } from "./events";
 import { localDate } from "./time";
 
-const lanes = ["Sleep", "Awake", "Food", "Pee", "Poo", "Dry", "Weight"] as const;
+const lanes = ["Sleep", "Awake", "Food", "Pee", "Poo", "Dry", "Weight", "Height"] as const;
 export type Lane = (typeof lanes)[number];
 type Mark = {
   id: string;
@@ -16,7 +16,7 @@ type Mark = {
   end?: number;
   lanes: Lane[];
   label: string;
-  grams?: number;
+  measurement?: number;
   milk?: number;
   estimated?: boolean;
   ongoing?: boolean;
@@ -68,7 +68,15 @@ export function trendMarks(live: CareEvent[], sleeps: SleepView[], now: number) 
         start,
         lanes: ["Weight"],
         label: weightGrams(e) / 1000 + " kg",
-        grams: weightGrams(e),
+        measurement: weightGrams(e),
+      });
+    if (e.kind === "height" && e.amount !== null)
+      marks.push({
+        id: e.id,
+        start,
+        lanes: ["Height"],
+        label: e.amount + " cm",
+        measurement: e.amount,
       });
     if (e.kind === "diaper")
       marks.push({
@@ -86,6 +94,19 @@ export function trendMarks(live: CareEvent[], sleeps: SleepView[], now: number) 
 
 export function trendPeriods(marks: Mark[], now: number, zone: string, days: number) {
   const today = localDate(now, zone).startOf("day");
+  const previous = new Map<Lane, { start: number; value: number }>();
+  const start =
+    days === 1
+      ? now - 86400000
+      : today
+          .clone()
+          .subtract(days - 1, "days")
+          .valueOf();
+  for (const m of marks) {
+    if (m.start >= start) break;
+    if (m.measurement !== undefined)
+      previous.set(m.lanes[0]!, { start: m.start, value: m.measurement });
+  }
   return Array.from({ length: days }, (_, i) => {
     const date = today.clone().subtract(days - 1 - i, "days");
     const from = days === 1 ? now - 86400000 : date.valueOf();
@@ -97,7 +118,7 @@ export function trendPeriods(marks: Mark[], now: number, zone: string, days: num
     );
     function total(lane: Lane) {
       const entries = items.filter((m) => m.lanes.includes(lane));
-      if (lane === "Weight") return entries.at(-1)?.grams ?? 0;
+      if (lane === "Weight" || lane === "Height") return entries.at(-1)?.measurement ?? 0;
       if (lane === "Sleep" || lane === "Awake")
         return entries.reduce(
           (sum, m) => sum + Math.min(m.end ?? to, to) - Math.max(m.start, from),
@@ -106,7 +127,7 @@ export function trendPeriods(marks: Mark[], now: number, zone: string, days: num
       return entries.length;
     }
     const totals = new Map(lanes.map((lane) => [lane, total(lane)]));
-    return { from, to, items, value: (lane: Lane) => totals.get(lane)! };
+    return { from, to, items, previous, value: (lane: Lane) => totals.get(lane)! };
   });
 }
 
@@ -134,37 +155,41 @@ export function chartPeriods(days: TrendPeriod[]) {
       from,
       to,
       items,
+      previous: group[0]!.previous,
       milk: milkAverage(items),
       value(lane: Lane) {
-        if (lane === "Weight") return items.filter((m) => m.grams !== undefined).at(-1)?.grams ?? 0;
+        if (lane === "Weight" || lane === "Height")
+          return items.filter((m) => m.lanes.includes(lane)).at(-1)?.measurement ?? 0;
         return group.reduce((sum, p) => sum + p.value(lane), 0);
       },
     };
   });
 }
 
-export function weightSeries(periods: ReturnType<typeof chartPeriods>) {
-  if (periods.length === 1) {
-    const { items, from, to } = periods[0]!;
-    return items.flatMap((m) =>
-      m.grams === undefined
-        ? []
-        : [
-            {
-              id: m.id,
-              x: (100 * (m.start - from)) / (to - from),
-              grams: m.grams,
-              time: m.start,
-            },
-          ],
-    );
-  }
-  return periods.flatMap((p, i) => {
-    const grams = p.value("Weight");
-    return grams
-      ? [{ id: String(p.from), x: (100 * (i + 0.5)) / periods.length, grams, time: i }]
-      : [];
+export function measurementSeries(
+  periods: ReturnType<typeof chartPeriods>,
+  lane: "Weight" | "Height",
+) {
+  const day = periods.length === 1;
+  const points = periods.flatMap((period, i) => {
+    const readings = period.items.filter((m) => m.lanes.includes(lane));
+    return (day ? readings : readings.slice(-1)).map((m) => ({
+      id: m.id,
+      x: day
+        ? (100 * (m.start - period.from)) / (period.to - period.from)
+        : (100 * (i + 0.5)) / periods.length,
+      value: m.measurement!,
+      time: day ? m.start : i,
+      start: m.start,
+    }));
   });
+  const first = points[0];
+  const { from, previous } = periods[0]!;
+  const prior = previous.get(lane);
+  if (!first || !prior || first.x === 0) return { points, line: points };
+  const fraction = (from - prior.start) / (first.start - prior.start);
+  const edge = { x: 0, value: prior.value + fraction * (first.value - prior.value) };
+  return { points, line: [edge, ...points] };
 }
 
 export function milkSeries(periods: ReturnType<typeof chartPeriods>) {
@@ -207,7 +232,7 @@ export function pattern(periods: TrendPeriod[]) {
   const diapers = items.filter((m) =>
     m.lanes.some((l) => l === "Pee" || l === "Poo" || l === "Dry"),
   );
-  const weights = items.filter((m) => m.grams !== undefined);
+  const weights = items.filter((m) => m.lanes.includes("Weight"));
   const measured = feeds.filter((m) => m.milk !== undefined);
   if (measured.length >= 2)
     return {
@@ -269,8 +294,8 @@ export function pattern(periods: TrendPeriod[]) {
     };
   }
   if (weights.length) {
-    const grams = weights.at(-1)!.grams!;
-    const diff = grams - weights[0]!.grams!;
+    const grams = weights.at(-1)!.measurement!;
+    const diff = grams - weights[0]!.measurement!;
     return {
       value: grams / 1000 + " kg",
       label:
@@ -279,6 +304,8 @@ export function pattern(periods: TrendPeriod[]) {
           : (diff > 0 ? "+" : "") + diff + " g across " + weights.length + " weigh-ins",
     };
   }
+  const height = items.filter((m) => m.lanes.includes("Height")).at(-1);
+  if (height) return { value: height.label, label: "Latest height" };
   return {
     value: duration(periods.reduce((sum, p) => sum + p.value("Awake"), 0)),
     label: "Estimated awake time since the last sleep log",
