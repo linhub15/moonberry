@@ -130,7 +130,6 @@
     overflow-wrap: anywhere;
   }
   .text-button,
-  .day-heading,
   .summary-title,
   .sheet h2,
   .primary,
@@ -249,16 +248,11 @@
     margin-top: 22px;
   }
   .day-heading {
-    @apply py-inline text-subheading;
+    @apply py-inline text-meta font-control text-muted;
     position: sticky;
     top: env(safe-area-inset-top);
     z-index: 2;
     background: var(--color-surface);
-  }
-  .day-heading::after {
-    content: "";
-    flex: 1;
-    border-top: 1px solid var(--color-line);
   }
   .tags button,
   .estimate {
@@ -274,12 +268,6 @@
     gap: var(--spacing-tight) var(--spacing-inline);
     margin-inline: calc(-1 * var(--row-inset));
     padding: 10px var(--row-inset);
-  }
-  .event-row + .event-row::before {
-    content: "";
-    position: absolute;
-    inset: 0 var(--row-inset) auto;
-    border-top: 1px solid var(--color-line);
   }
   .timeline > section:last-child > .event-row:last-child {
     margin-bottom: -8px;
