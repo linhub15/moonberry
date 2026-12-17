@@ -356,7 +356,7 @@
     left: 50%;
     transform: translateX(-50%);
     bottom: calc(16px + env(safe-area-inset-bottom));
-    width: min(240px, calc(100% - 32px));
+    width: min(288px, calc(100% - 32px));
     --nav-spacing: var(--spacing-compact);
     padding: var(--nav-spacing);
     gap: var(--nav-spacing);
@@ -370,13 +370,16 @@
     position: absolute;
     inset-block: var(--nav-spacing);
     left: var(--nav-spacing);
-    width: calc((100% - 4 * var(--nav-spacing)) / 3);
+    width: calc((100% - 5 * var(--nav-spacing)) / 4);
     border-radius: inherit;
     background: var(--color-accent-soft);
     pointer-events: none;
   }
   .bottom-nav:has(button:nth-child(2)[aria-current])::before {
     transform: translateX(calc(100% + var(--nav-spacing)));
+  }
+  .bottom-nav:has(button:nth-child(3)[aria-current])::before {
+    transform: translateX(calc(200% + 2 * var(--nav-spacing)));
   }
   .bottom-nav button {
     @apply grid min-h-touch place-items-center rounded-pill text-muted;
@@ -1009,5 +1012,144 @@
   }
   .settings-list :focus-visible {
     outline-offset: -3px;
+  }
+}
+
+@layer components {
+  .trend-tabs,
+  .trend-ranges {
+    @apply flex items-center gap-tight text-detail font-control text-muted;
+  }
+  .trend-tabs {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .trend-tabs button,
+  .trend-ranges button {
+    @apply flex min-h-touch shrink-0 items-center justify-center gap-tight rounded-pill;
+  }
+  .trend-tabs button {
+    @apply grow px-2.5;
+  }
+  .trend-ranges {
+    @apply rounded-pill bg-surface px-1 text-meta;
+  }
+  .trend-ranges button {
+    min-width: clamp(40px, 11vw, 56px);
+  }
+  .trend-tabs [aria-pressed="true"] {
+    @apply bg-action text-on-action;
+  }
+  .trend-ranges [aria-pressed="true"] {
+    @apply bg-accent-soft text-accent;
+  }
+  .trend-plot {
+    @apply relative mt-stack mr-tight text-caption;
+    --label-width: 68px;
+  }
+  .trend-axis {
+    @apply flex justify-between text-muted;
+    margin-left: var(--label-width);
+  }
+  .trend-measure {
+    @apply absolute left-0 font-control;
+  }
+  .trend-lane {
+    @apply flex items-stretch;
+    min-height: 42px;
+  }
+  .lane-name {
+    @apply grid content-center font-control text-muted;
+    width: var(--label-width);
+  }
+  .lane-name strong {
+    @apply text-meta text-ink;
+  }
+  .lane-track {
+    @apply relative flex-1 border-b border-line;
+  }
+  .lane-track > span {
+    @apply absolute;
+  }
+  .lane-grid {
+    @apply inset-y-0 border-l border-line;
+  }
+  .lane-point,
+  .lane-span,
+  .lane-bar {
+    @apply bg-current;
+  }
+  .lane-point {
+    @apply size-2.5 rounded-full;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    box-shadow: 0 0 0 1px var(--color-surface);
+  }
+  .lane-span {
+    @apply rounded-chip;
+    height: 18px;
+    top: calc(50% - 9px);
+    min-width: 2px;
+  }
+  .lane-bar {
+    bottom: 0;
+    border-radius: 4px 4px 0 0;
+  }
+  .lane-bar.partial {
+    background: repeating-linear-gradient(135deg, currentColor 0 2px, transparent 2px 4px);
+    border: 1px solid currentColor;
+  }
+  .trend-readout {
+    @apply flex items-center text-accent;
+  }
+  .trend-readout > div:first-child {
+    @apply flex-1;
+  }
+  .trend-readout strong {
+    @apply block text-hero tracking-heading text-ink;
+    font-variant-numeric: tabular-nums;
+  }
+  .trend-caption {
+    @apply mt-tight text-meta text-muted;
+    min-height: 2.9em;
+  }
+  .trend-scrub {
+    position: absolute;
+    inset: 0 0 0 var(--label-width);
+    cursor: crosshair;
+    touch-action: pan-y;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .trend-scrub input {
+    @apply sr-only;
+    pointer-events: none;
+  }
+  .trend-cursor {
+    @apply absolute inset-y-0 bg-ink;
+    width: 1px;
+  }
+  .trend-cursor::before,
+  .trend-cursor::after {
+    @apply absolute size-1.5 rounded-full bg-ink;
+    content: "";
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  .trend-cursor::after {
+    bottom: 0;
+  }
+  .trend-plot:has(input:focus-visible) {
+    outline: 2px solid var(--color-accent);
+  }
+  .trend-foot {
+    @apply mt-stack text-center text-caption text-muted;
+  }
+  .trend-log summary {
+    @apply min-h-touch px-inline py-stack text-detail font-control text-accent;
+  }
+  .trend-log ol {
+    @apply px-inline;
   }
 }

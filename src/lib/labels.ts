@@ -34,6 +34,7 @@ export const snapshotWindows = [
 export const navigation = {
   main: "Main navigation",
   home: "Home",
+  trends: "Trends",
   timeline: "Timeline",
   addEntry: "Add entry",
   chooseChild: "Choose a child",

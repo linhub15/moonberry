@@ -1,6 +1,13 @@
 import { Button } from "@base-ui/react/button";
 import { createFileRoute, Link, useLocation, useRouter } from "@tanstack/react-router";
-import { House, ChevronRight, Timeline, Plus, SlidersHorizontal } from "lucide-react";
+import {
+  ChartNoAxesCombined,
+  House,
+  ChevronRight,
+  Timeline,
+  Plus,
+  SlidersHorizontal,
+} from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { AgeGuide } from "#/components/age-guide";
@@ -13,6 +20,7 @@ import { FilterSheet } from "#/components/filter-sheet";
 import { JournalHeader } from "#/components/journal-header";
 import { PeriodTrend } from "#/components/period-trend";
 import { TimelineEntries } from "#/components/timeline-entries";
+import { Trends } from "#/components/trends";
 import { WeightTrend } from "#/components/weight-trend";
 import { useInstall } from "#/hooks/use-install";
 import { useJournal } from "#/hooks/use-journal";
@@ -35,6 +43,7 @@ import { journalClock, localDay, namedZone } from "#/lib/time";
 declare module "@tanstack/react-router" {
   interface HistoryState {
     moonberryTimeline?: boolean;
+    moonberryTrends?: boolean;
   }
 }
 
@@ -189,6 +198,7 @@ function ChildJournal({
 }) {
   const journal = useJournal(member.user_id, child.id, member.cacheKey);
   const router = useRouter();
+  const trends = useLocation({ select: (location) => location.state.moonberryTrends === true });
   const timeline = useLocation({ select: (location) => location.state.moonberryTimeline === true });
   const [menu, setMenu] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
@@ -274,14 +284,15 @@ function ChildJournal({
     setLimit(30);
   }
   function openHome() {
-    if (timeline) router.history.back();
+    if (timeline || trends) router.history.back();
     else scrollToTop();
   }
   function openTimeline(category: string = "") {
     resetFilters();
     setShowFilters(false);
     setKind(category);
-    if (!timeline) void router.navigate({ to: "/", state: { moonberryTimeline: true } });
+    if (!timeline)
+      void router.navigate({ to: "/", replace: trends, state: { moonberryTimeline: true } });
     window.scrollTo(0, 0);
   }
   const { matchingEntries, filtered, authors } = useTimeline({
@@ -379,7 +390,9 @@ function ChildJournal({
         install={canInstall ? () => setInstall(true) : undefined}
       />
       <main>
-        <h1 className="sr-only">{timeline ? navigation.timeline : child.name + "’s journal"}</h1>
+        <h1 className="sr-only">
+          {trends ? navigation.trends : timeline ? navigation.timeline : child.name + "’s journal"}
+        </h1>
         <div className="sr-only" role="status">
           {confirmation}
         </div>
@@ -420,6 +433,8 @@ function ChildJournal({
               Loading your journal…
             </p>
           )
+        ) : trends ? (
+          <Trends live={live} sleeps={sleeps} zone={zone} now={now} />
         ) : !timeline ? (
           <Dashboard
             history={history}
@@ -527,7 +542,7 @@ function ChildJournal({
         <Button
           aria-label={navigation.home}
           title={navigation.home}
-          aria-current={!timeline ? "page" : undefined}
+          aria-current={!timeline && !trends ? "page" : undefined}
           onClick={openHome}
         >
           <House />
@@ -539,6 +554,18 @@ function ChildJournal({
           onClick={() => (timeline ? scrollToTop() : openTimeline())}
         >
           <Timeline />
+        </Button>
+        <Button
+          aria-label={navigation.trends}
+          title={navigation.trends}
+          aria-current={trends ? "page" : undefined}
+          onClick={() => {
+            if (trends) return scrollToTop();
+            void router.navigate({ to: "/", replace: timeline, state: { moonberryTrends: true } });
+            window.scrollTo(0, 0);
+          }}
+        >
+          <ChartNoAxesCombined />
         </Button>
         <Button
           className="add-trigger"

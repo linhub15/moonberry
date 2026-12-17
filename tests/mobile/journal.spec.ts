@@ -641,3 +641,60 @@ test("the age guide keeps its table and references inside the sheet", async ({ p
   expect(await sheet.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   journal.verify();
 });
+
+test("Trends aligns care events and supports daily drill-down", async ({ page }, testInfo) => {
+  await openJournal(page, "awake");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("Trends").click();
+  await expect(page.getByText("3h 4m")).toBeVisible();
+  const scrub = page.locator(".trend-scrub");
+  const box = (await scrub.boundingBox())!;
+  const x = box.x + box.width * (1 - 149 / 1440);
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await expect(page.locator(".trend-caption")).toContainText("90 mL");
+  await page.mouse.move(0, 0);
+  await expect(page.getByText("3h 4m")).toBeVisible();
+  await page.touchscreen.tap(x, y);
+  await expect(page.locator(".trend-cursor")).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("trends-touch.png"), animations: "disabled" });
+  await button("Clear selection").tap();
+  await page.screenshot({ path: testInfo.outputPath("trends.png"), animations: "disabled" });
+  await page.getByText("Event details").tap();
+  await expect(page.getByText("Wake window", { exact: true })).toBeVisible();
+  await expect(page.getByText("Breast milk · 90 mL · Asleep")).toBeVisible();
+  await button("7D").click();
+  await page.screenshot({ path: testInfo.outputPath("trends-week.png"), animations: "disabled" });
+  await button("Previous day").click();
+  await expect(page.getByRole("slider")).toHaveValue("5");
+  await button("3M").click();
+  await button("Weight").click();
+  await expect(page.getByRole("slider")).toHaveValue("89");
+  await button("Timeline").click();
+  await button("Home").click();
+  await expect(button("Home")).toHaveAttribute("aria-current", "page");
+});
+
+test("dragging across the sleep chart previews and pins a day", async ({ page }, testInfo) => {
+  await openJournal(page, "week", Date.now());
+  await page.getByRole("button", { name: "Trends" }).tap();
+  await page.getByRole("button", { name: "7D" }).tap();
+  await page.getByRole("group", { name: "Trend category" }).getByText("Sleep").tap();
+  const slider = page.getByRole("slider");
+  const box = (await page.locator(".trend-scrub:visible").boundingBox())!;
+  const client = await page.context().newCDPSession(page);
+  const touch = (day: number) => [
+    { x: box.x + (box.width * (day + 0.5)) / 7, y: box.y + box.height / 2 },
+  ];
+  await client.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: touch(1) });
+  await expect(slider).toHaveValue("1");
+  await client.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: touch(4) });
+  await expect(slider).toHaveValue("4");
+  await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect(slider).toHaveValue("4");
+  await page.screenshot({ path: testInfo.outputPath("trends-drag.png"), animations: "disabled" });
+  await slider.press("ArrowLeft");
+  await expect(slider).toHaveValue("3");
+  await slider.press("Escape");
+  await expect(page.locator(".trend-cursor")).toHaveCount(0);
+});
