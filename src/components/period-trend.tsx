@@ -1,13 +1,11 @@
 import { Button } from "@base-ui/react/button";
-import { Check, ChevronDown, ChevronRight, ChevronUp } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { ChevronDown, ChevronUp } from "lucide-react";
+import { useState } from "react";
 
 import { duration, type SleepView } from "#/lib/events";
 import type { insights } from "#/lib/insights";
 import { diaperCounts, entryContent, feedTypes, trendHeaders, trendLabels } from "#/lib/labels";
 import { localDate } from "#/lib/time";
-
-import { Sheet } from "./controls";
 
 type Stats = ReturnType<typeof insights>;
 const day = 86400000;
@@ -71,68 +69,6 @@ function sleepTotal(p: Stats["last24"]) {
   return (p.estimated ? "~" : "") + duration(p.sleep);
 }
 
-function SleepDetails({
-  period,
-  sleeps,
-  zone,
-  label,
-  close,
-  now,
-}: {
-  now: number;
-  period: Stats["last24"];
-  sleeps: SleepView[];
-  zone: string;
-  label: string;
-  close: () => void;
-}) {
-  const dateTime = (ms: number) => localDate(ms, zone).format("MMM D, h:mm A");
-  const clock = (ms: number) => localDate(ms, zone).format("h:mm A");
-  const segments = sleepSegments(period, sleeps);
-  const spansDates = !localDate(period.from, zone).isSame(localDate(period.to - 1, zone), "day");
-  return (
-    <Sheet title={label} close={close} dismissible>
-      <p className="text-meta text-muted">
-        {dateTime(period.from)} to {dateTime(period.to)}
-      </p>
-      <h3 className="mt-stack">
-        {hasSleep(period) ? sleepTotal(period) + " asleep" : "No sleep logged"}
-      </h3>
-      <ul>
-        {segments.map(({ sleep, start, end }) => {
-          const ongoing = sleep.end === null && end === now;
-          return (
-            <li key={sleep.event.id} className="sleep-session">
-              {spansDates && (
-                <div className="text-caption text-muted">
-                  {localDate(start, zone).format("ddd, MMM D")}
-                </div>
-              )}
-              <div className="flex items-center justify-between">
-                <span>
-                  {clock(start)} to {ongoing ? "now" : clock(end)}
-                </span>
-                <strong>{duration(end - start)}</strong>
-              </div>
-              <div className="text-meta text-muted">
-                {sleep.event.start < start && "Started earlier. "}
-                {ongoing
-                  ? "Still asleep"
-                  : sleep.end === null || sleep.end > end
-                    ? "Continued past midnight"
-                    : sleep.estimated
-                      ? "Estimated wake-up"
-                      : ""}
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-      {period.incomplete > 0 && <p className="text-meta text-muted">Unknown wake-ups excluded.</p>}
-    </Sheet>
-  );
-}
-
 function SleepChart({
   periods,
   sleeps,
@@ -146,43 +82,20 @@ function SleepChart({
   const selected = periods[selection] ? selection : 0;
   const current = periods[selected]!;
   const metrics = [sleepTotal(current), duration(current.longest), current.wakes];
-  const [details, setDetails] = useState(false);
-  const hold = useRef<number | undefined>(undefined);
-  function cancelHold() {
-    window.clearTimeout(hold.current);
-  }
-  useEffect(() => cancelHold, []);
   const label =
     sleepPeriodLabel(current, selected, zone) +
     (selected > 0 && selected <= 2 ? " · " + localDate(current.from, zone).format("MMM D") : "");
   return (
     <div className="sleep-chart">
-      <div className="sleep-summary">
-        <div role="status" aria-atomic="true">
-          <strong className="sleep-date">{label}</strong>
-          <div className="sleep-metrics">
-            {trendHeaders.sleep.map((metric, index) => (
-              <span key={metric}>
-                {metric}
-                <strong>{hasSleep(current) ? metrics[index] : "N/A"}</strong>
-              </span>
-            ))}
-          </div>
-        </div>
-        <Button className="sleep-details" aria-haspopup="dialog" onClick={() => setDetails(true)}>
-          Details <ChevronRight size={15} />
-        </Button>
+      <div className="sleep-metrics" role="status" aria-atomic="true">
+        <span className="sr-only">{label}</span>
+        {trendHeaders.sleep.map((metric, index) => (
+          <span key={metric}>
+            {metric}
+            <strong>{hasSleep(current) ? metrics[index] : "N/A"}</strong>
+          </span>
+        ))}
       </div>
-      {details && (
-        <SleepDetails
-          now={periods[0]!.to}
-          period={current}
-          sleeps={sleeps}
-          zone={zone}
-          label={label}
-          close={() => setDetails(false)}
-        />
-      )}
       <div className="sleep-legend">
         <span className="sleep-key">Asleep</span>
         <span className="sleep-key awake">Awake</span>
@@ -199,30 +112,11 @@ function SleepChart({
             key={i === 0 ? "rolling" : p.from}
             className="sleep-period"
             aria-pressed={active}
-            onPointerDown={(event) => {
-              if (!event.isPrimary || event.pointerType === "mouse") return;
-              cancelHold();
-              hold.current = window.setTimeout(() => {
-                setSelection(i);
-                setDetails(true);
-              }, 500);
-            }}
-            onPointerUp={cancelHold}
-            onPointerCancel={cancelHold}
-            onPointerLeave={cancelHold}
-            onContextMenu={(event) => {
-              if (
-                event.nativeEvent instanceof PointerEvent &&
-                event.nativeEvent.pointerType === "touch"
-              )
-                event.preventDefault();
-            }}
             onClick={() => setSelection(i)}
           >
             <span className="flex items-center justify-between">
               <strong className="flex items-center gap-tight">
                 {sleepPeriodLabel(p, i, zone)}
-                {active && <Check size={14} aria-hidden="true" />}
                 {i === 0 && logged && !p.partial && (
                   <span className="text-caption font-body text-muted">
                     · from {localDate(startTime, zone).format("h:mm A")}
@@ -390,8 +284,6 @@ export function PeriodTrend({
       ) : sleep ? (
         <p className="text-meta text-muted">
           {periods.some((p, i) => p.partial && (table || i > 0)) && "* From birthdate. "}
-          {periods.some((p) => p.estimated) && "~ includes estimated wake-ups. "}
-          {last24.ongoing && "Current sleep included. "}
           {periods.some((p) => p.incomplete > 0) && "Unknown wake-ups excluded."}
         </p>
       ) : (
