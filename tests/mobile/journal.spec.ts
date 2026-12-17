@@ -6,13 +6,16 @@ import type { CareEvent } from "../../src/lib/events";
 
 async function openJournal(
   page: Page,
-  scenario?: "awake" | "asleep" | "month" | "week" | "weight",
+  scenario?: "milk" | "awake" | "asleep" | "month" | "week" | "weight",
   now = Date.now(),
 ) {
   const child = {
     id: "baby",
     name: "Mia",
-    birthdate: new Date(now - (scenario === "month" || scenario === "week" ? 35 : 3) * 86400000)
+    birthdate: new Date(
+      now -
+        (scenario === "milk" || scenario === "month" || scenario === "week" ? 35 : 3) * 86400000,
+    )
       .toISOString()
       .slice(0, 10),
     gender: null,
@@ -52,7 +55,39 @@ async function openJournal(
   if (!latest || !oldest) throw new Error("Expected sample entries");
   oldest.notes = "";
   oldest.title = "Changed after a long walk around the neighbourhood";
-  if (scenario === "weight") {
+  if (scenario === "milk") {
+    events.length = 0;
+    for (let i = 0; i < 7; i++) {
+      const ago = 45 + i * 198;
+      events.push(
+        {
+          ...diaper(ago),
+          kind: "food",
+          foodType: "formula",
+          amount: [140, 105, 120, 95, 115, 85, 70][i]!,
+          unit: "mL",
+        },
+        { ...diaper(ago + 125), kind: "sleep", end: now - (ago + 15) * 60000 },
+        { ...diaper(ago - 18), diaperType: i % 3 === 0 ? "mixed" : "wet" },
+      );
+    }
+    for (let day = 1; day < 30; day++) {
+      for (let feed = 0; feed < 5; feed++) {
+        const ago = day * 1440 + feed * 250 + 60;
+        events.push(
+          {
+            ...diaper(ago),
+            kind: "food",
+            foodType: "breast",
+            amount: 120 - day * 2 + (day % 4) * 4 + feed,
+            unit: "mL",
+          },
+          { ...diaper(ago + 140), kind: "sleep", end: now - (ago + 10) * 60000 },
+          { ...diaper(ago - 15), diaperType: feed === day % 6 ? "mixed" : "wet" },
+        );
+      }
+    }
+  } else if (scenario === "weight") {
     events.push(
       { ...diaper(1440), kind: "weight", diaperType: "", amount: 3300, unit: "g" },
       { ...diaper(60), kind: "weight", diaperType: "", amount: 3280, unit: "g" },
@@ -671,6 +706,19 @@ test("Trends aligns care events in a combined chart", async ({ page }, testInfo)
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await button("Trends").click();
   await expect(page.getByText("3h 4m")).toBeVisible();
+  await expect(page.getByRole("group", { name: "Trend range" }).getByRole("button")).toHaveText([
+    "24H",
+    "1W",
+    "1M",
+    "3M",
+  ]);
+  await expect(page.getByText("Last 24 hours", { exact: true })).toHaveCount(0);
+  for (const lane of await page.locator(".trend-lane").all()) {
+    const label = (await lane.locator(".lane-name").boundingBox())!;
+    const track = (await lane.locator(".lane-track").boundingBox())!;
+    expect(label.y + label.height).toBeLessThanOrEqual(track.y + 1);
+    expect(track.width).toBeCloseTo(label.width, 0);
+  }
   const scrub = page.locator(".trend-scrub");
   const box = (await scrub.boundingBox())!;
   const x = box.x + box.width * (1 - 149 / 1440);
@@ -687,14 +735,14 @@ test("Trends aligns care events in a combined chart", async ({ page }, testInfo)
   await expect(page.getByText("Event details")).toHaveCount(0);
   await expect(page.getByText("Total", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("group", { name: "Trend category" })).toHaveCount(0);
-  await expect(page.locator(".trend-lane")).toHaveCount(4);
-  await expect(page.locator(".trend-lane").first().locator(".lane-span")).toHaveCount(2);
-  await button("7D").click();
+  await expect(page.locator(".trend-lane")).toHaveCount(3);
+  await expect(page.locator(".sleep-bands span")).toHaveCount(2);
+  await button("1W").click();
   await page.screenshot({ path: testInfo.outputPath("trends-week.png"), animations: "disabled" });
   await button("Previous day").click();
   await expect(page.getByRole("slider")).toHaveValue("5");
   await button("3M").click();
-  await expect(page.getByRole("slider")).toHaveValue("89");
+  await expect(page.getByRole("slider")).toHaveValue("14");
   await button("Timeline").click();
   await button("Home").click();
   await expect(button("Home")).toHaveAttribute("aria-current", "page");
@@ -703,8 +751,8 @@ test("Trends aligns care events in a combined chart", async ({ page }, testInfo)
 test("dragging across the sleep chart previews and pins a day", async ({ page }, testInfo) => {
   await openJournal(page, "week", Date.now());
   await page.getByRole("button", { name: "Trends" }).tap();
-  await page.getByRole("button", { name: "7D" }).tap();
-  await expect(page.locator(".trend-lane").first().locator(".lane-column").first()).toBeVisible();
+  await page.getByRole("button", { name: "1W" }).tap();
+  await expect(page.locator(".sleep-bands span").first()).toBeVisible();
   const slider = page.getByRole("slider");
   const box = (await page.locator(".trend-scrub:visible").boundingBox())!;
   const client = await page.context().newCDPSession(page);
@@ -722,4 +770,31 @@ test("dragging across the sleep chart previews and pins a day", async ({ page },
   await expect(slider).toHaveValue("3");
   await slider.press("Escape");
   await expect(page.locator(".trend-cursor")).toHaveCount(0);
+});
+
+test("measured milk follows sleep timing and mixed changes appear in both dot rows", async ({
+  page,
+}, testInfo) => {
+  const now = new Date("2026-12-16T23:59:00Z");
+  await page.clock.setFixedTime(now);
+  await openJournal(page, "milk", now.getTime());
+  await page.getByRole("button", { name: "Trends" }).tap();
+  await expect(page.locator(".milk-point")).toHaveCount(7);
+  await expect(page.locator(".milk-line path")).toHaveAttribute("d", /M.*L/);
+  await expect(page.locator('[data-lane="Pee"] .lane-point')).toHaveCount(7);
+  await expect(page.locator('[data-lane="Poo"] .lane-point')).toHaveCount(3);
+  await page.screenshot({ path: testInfo.outputPath("milk.png"), animations: "disabled" });
+  await page.getByRole("button", { name: "1W" }).tap();
+  await expect(page.locator(".milk-point")).toHaveCount(7);
+  await expect(page.locator(".milk-value").last()).toHaveText("104");
+  await page.screenshot({ path: testInfo.outputPath("milk-week.png"), animations: "disabled" });
+  await page.getByRole("button", { name: "1M" }).tap();
+  await expect(page.locator(".milk-point")).toHaveCount(15);
+  await page.screenshot({ path: testInfo.outputPath("milk-month.png"), animations: "disabled" });
+  for (const value of await page.locator(".milk-value").all()) {
+    expect((await value.boundingBox())!.height).toBeLessThan(20);
+  }
+  await page.getByRole("button", { name: "Previous period" }).tap();
+  await expect(page.locator(".trend-caption")).toContainText("mL per feed");
+  await page.screenshot({ path: testInfo.outputPath("milk-period.png"), animations: "disabled" });
 });

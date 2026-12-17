@@ -1,7 +1,14 @@
-import { detail, duration, weightGrams, type CareEvent, type SleepView } from "./events";
+import {
+  detail,
+  duration,
+  measuredMilk,
+  weightGrams,
+  type CareEvent,
+  type SleepView,
+} from "./events";
 import { localDate } from "./time";
 
-export const lanes = ["Sleep", "Awake", "Food", "Pee", "Poo", "Dry", "Weight"] as const;
+const lanes = ["Sleep", "Awake", "Food", "Pee", "Poo", "Dry", "Weight"] as const;
 export type Lane = (typeof lanes)[number];
 type Mark = {
   id: string;
@@ -10,6 +17,7 @@ type Mark = {
   lanes: Lane[];
   label: string;
   grams?: number;
+  milk?: number;
   estimated?: boolean;
   ongoing?: boolean;
 };
@@ -48,6 +56,7 @@ export function trendMarks(live: CareEvent[], sleeps: SleepView[], now: number) 
         id: e.id,
         start,
         lanes: ["Food"],
+        milk: measuredMilk(e) ?? undefined,
         label:
           detail(e) +
           (e.amount === null ? "" : " · " + e.amount + " " + e.unit) +
@@ -101,14 +110,62 @@ export function trendPeriods(marks: Mark[], now: number, zone: string, days: num
   });
 }
 
-export function laneLabel(lane: Lane, value: number) {
-  if (!value) return "·";
-  if (lane === "Weight") return value / 1000 + " kg";
-  if (lane === "Sleep" || lane === "Awake") return duration(value);
-  return String(value);
+export type TrendPeriod = ReturnType<typeof trendPeriods>[number];
+
+function milkAverage(items: Mark[]) {
+  let total = 0;
+  let feeds = 0;
+  for (const m of items) {
+    if (m.milk === undefined) continue;
+    total += m.milk;
+    feeds++;
+  }
+  return feeds ? total / feeds : null;
 }
 
-export type TrendPeriod = ReturnType<typeof trendPeriods>[number];
+export function chartPeriods(days: TrendPeriod[]) {
+  const size = days.length === 90 ? 6 : days.length === 30 ? 2 : 1;
+  return Array.from({ length: days.length / size }, (_, i) => {
+    const group = days.slice(i * size, (i + 1) * size);
+    const items = group.flatMap((p, j) => p.items.filter((m) => !j || m.start >= p.from));
+    const from = group[0]!.from;
+    const to = group[group.length - 1]!.to;
+    return {
+      from,
+      to,
+      items,
+      milk: milkAverage(items),
+      value(lane: Lane) {
+        if (lane === "Weight") return items.filter((m) => m.grams !== undefined).at(-1)?.grams ?? 0;
+        return group.reduce((sum, p) => sum + p.value(lane), 0);
+      },
+    };
+  });
+}
+
+export function milkSeries(periods: ReturnType<typeof chartPeriods>) {
+  const first = periods[0]!;
+  if (periods.length === 1) {
+    return first.items.flatMap((m) =>
+      m.milk === undefined
+        ? []
+        : [
+            {
+              id: m.id,
+              x: (100 * (m.start - first.from)) / (first.to - first.from),
+              ml: m.milk,
+              time: m.start,
+            },
+          ],
+    );
+  }
+  return periods.map((p, i) => ({
+    id: String(p.from),
+    x: (100 * (i + 0.5)) / periods.length,
+    ml: p.milk,
+    time: i,
+  }));
+}
 
 function median(values: number[]) {
   const sorted = values.slice().sort((a, b) => a - b);
@@ -127,39 +184,28 @@ export function pattern(periods: TrendPeriod[]) {
     m.lanes.some((l) => l === "Pee" || l === "Poo" || l === "Dry"),
   );
   const weights = items.filter((m) => m.grams !== undefined);
-  if (feeds.length && sleeps.length) {
-    const only = feeds.length === 1 ? feeds[0] : undefined;
-    if (only) {
-      const sleep = sleeps.find((s) => s.start <= only.start && s.end! > only.start);
-      if (sleep)
-        return {
-          value: duration(only.start - sleep.start),
-          label: "Time asleep before the only feed",
-        };
-      const wake = sleeps.find(
-        (s) => !s.ongoing && !s.estimated && s.end! <= only.start && only.start - s.end! <= 1800000,
-      );
-      if (wake)
-        return {
-          value: duration(only.start - wake.end!),
-          label: "Time from waking to the only feed",
-        };
-    }
-    const during = feeds.filter((f) =>
-      sleeps.some((s) => s.start <= f.start && f.start < s.end!),
-    ).length;
-    const after = feeds.filter((f) =>
-      sleeps.some(
-        (s) => !s.estimated && !s.ongoing && s.end! <= f.start && f.start - s.end! <= 1800000,
-      ),
-    ).length;
-    if (feeds.length > 1 && (after || during)) {
-      const wake = after >= during;
+  const measured = feeds.filter((m) => m.milk !== undefined);
+  if (measured.length >= 2)
+    return {
+      value: Math.round(milkAverage(measured)!) + " mL",
+      label: "Average per measured feed",
+    };
+  const only = feeds.length === 1 ? feeds[0] : undefined;
+  if (only) {
+    const sleep = sleeps.find((s) => s.start <= only.start && s.end! > only.start);
+    if (sleep)
       return {
-        value: Math.round((100 * (wake ? after : during)) / feeds.length) + "%",
-        label: "of feeds" + (wake ? " within 30 min of a logged wake" : " during logged sleep"),
+        value: duration(only.start - sleep.start),
+        label: "Time asleep before the only feed",
       };
-    }
+    const wake = sleeps.find(
+      (s) => !s.ongoing && !s.estimated && s.end! <= only.start && only.start - s.end! <= 1800000,
+    );
+    if (wake)
+      return {
+        value: duration(only.start - wake.end!),
+        label: "Time from waking to the only feed",
+      };
   }
   if (sleeps.length) {
     const complete = periods

@@ -1027,98 +1027,96 @@
   .timeline-controls {
     @apply flex items-center gap-inline;
   }
-  .timeline-tabs,
-  .trend-ranges {
-    @apply flex items-center gap-tight text-detail font-control text-muted;
-  }
   .timeline-tabs {
-    @apply min-w-0 flex-1;
+    @apply flex min-w-0 flex-1 items-center gap-tight text-detail font-control text-muted;
     overflow-x: auto;
     scrollbar-width: none;
   }
-  .timeline-tabs button,
-  .trend-ranges button {
-    @apply flex min-h-touch shrink-0 items-center justify-center gap-tight rounded-pill;
-  }
   .timeline-tabs button {
-    @apply grow px-2.5;
-  }
-  .trend-ranges {
-    @apply rounded-pill bg-surface px-1 text-meta;
-  }
-  .trend-ranges button {
-    min-width: clamp(40px, 11vw, 56px);
+    @apply flex min-h-touch shrink-0 grow items-center justify-center gap-tight rounded-pill px-2.5;
   }
   .timeline-tabs [aria-pressed="true"] {
     @apply bg-action text-on-action;
   }
-  .trend-ranges [aria-pressed="true"] {
-    @apply bg-accent-soft text-accent;
-  }
   .trend-plot {
-    @apply relative mt-stack mr-tight text-caption;
-    --label-width: 54px;
+    @apply mx-tight mt-inline text-caption;
   }
   .trend-axis {
     @apply flex justify-between text-muted;
-    margin-left: var(--label-width);
   }
   .trend-lane {
-    @apply flex items-stretch;
-    min-height: 42px;
+    @apply flex flex-col pt-inline;
+    min-height: 54px;
   }
   .lane-name {
-    @apply grid content-center font-control text-muted;
-    width: var(--label-width);
+    @apply flex items-center gap-stack text-meta font-control;
   }
   .lane-track {
     @apply relative flex-1 border-b border-line;
   }
-  .lane-track > span {
-    @apply absolute;
-  }
-  .lane-grid {
-    @apply inset-y-0 border-l border-line;
-  }
   .lane-point,
-  .lane-span,
-  .lane-bar {
-    @apply bg-current;
-  }
-  .lane-point {
-    @apply size-2.5 rounded-full;
+  .milk-point {
+    @apply absolute size-2 rounded-full bg-current;
     top: 50%;
     transform: translate(-50%, -50%);
-    box-shadow: 0 0 0 1px var(--color-surface);
+    box-shadow: 0 0 0 1.5px var(--color-surface);
   }
-  .lane-span {
-    border-radius: 2px;
-    height: 18px;
-    top: calc(50% - 9px);
-    min-width: 2px;
+  .milk-key {
+    @apply flex items-center gap-tight text-caption;
   }
-  .lane-column {
-    @apply bottom-0 flex flex-col justify-end;
-    height: 85%;
+  .milk-key::before {
+    @apply h-0.5 w-3 bg-current;
+    content: "";
   }
-  .lane-bar {
-    min-height: 1px;
+  .milk-plot {
+    @apply mt-inline;
+    min-height: 32px;
+    border-bottom: 0;
   }
-  .lane-bar:first-child {
-    border-radius: 4px 4px 0 0;
+  .milk-plot:has(.milk-line) {
+    min-height: clamp(122px, 34vw, 175px);
   }
-  .partial .lane-bar {
-    background: repeating-linear-gradient(135deg, currentColor 0 2px, transparent 2px 4px);
-    border: 1px solid currentColor;
+  .sleep-bands {
+    @apply absolute inset-0 overflow-hidden rounded-chip;
+  }
+  .sleep-bands span {
+    @apply absolute inset-y-0;
+    background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+    border-bottom: 8px solid var(--color-accent);
+  }
+  .sleep-bands span.awake {
+    background: color-mix(in srgb, var(--color-line) 40%, transparent);
+    border-color: var(--color-line);
+  }
+  .milk-line {
+    @apply absolute inset-x-0 top-0 bottom-2;
+  }
+  .milk-line svg {
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+  .milk-point[data-selected="true"] .milk-value {
+    @apply rounded-chip bg-surface px-1;
+  }
+  .milk-point[data-selected="true"] {
+    @apply size-3;
+    z-index: 1;
+  }
+  .milk-value {
+    @apply absolute left-1/2 w-max text-micro font-emphasis whitespace-nowrap;
+    bottom: calc(100% + 3px);
+    transform: translateX(-50%);
+    text-shadow: 0 0 4px var(--color-surface);
   }
   .trend-readout {
-    @apply flex items-center text-accent;
+    @apply flex min-h-touch items-center text-accent;
   }
   .trend-readout > div:first-child {
     @apply flex-1;
   }
   .trend-readout strong {
-    @apply block text-hero tracking-heading text-ink;
+    @apply block text-heading tracking-heading text-ink;
     font-variant-numeric: tabular-nums;
   }
   .trend-caption {
@@ -1127,7 +1125,7 @@
   }
   .trend-scrub {
     position: absolute;
-    inset: 0 0 0 var(--label-width);
+    inset: 0;
     cursor: crosshair;
     touch-action: pan-y;
     user-select: none;

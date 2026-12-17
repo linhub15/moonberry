@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
 import { sleepViews, type CareEvent } from "./events";
-import { pattern, trendMarks, trendPeriods } from "./trends";
+import { chartPeriods, milkSeries, pattern, trendMarks, trendPeriods } from "./trends";
 
 const hour = 3600000;
 const midnight = Date.UTC(2025, 10, 2, 6);
@@ -83,4 +83,39 @@ it("leaves full-day gaps blank before and after sleep logging resumes", () => {
   expect(periods[5]!.items).toHaveLength(0);
   live[0]!.end = now - 26 * hour;
   expect(marks().filter((m) => m.lanes.includes("Awake"))).toHaveLength(1);
+});
+
+it("keeps the chart summary free of feed percentages", () => {
+  const live = [
+    { id: "sleep", kind: "sleep", start: midnight, end: midnight + hour },
+    { id: "a", kind: "food", start: midnight + hour, end: null },
+    { id: "b", kind: "food", start: midnight + 2 * hour, end: null },
+  ] as CareEvent[];
+  const periods = trendPeriods(trendMarks(live, sleepViews(live), now), now, zone, 1);
+  expect(pattern(periods).value).toBe("1h 0m");
+});
+
+it("averages only measured feeds, converting ounces and leaving missing periods blank", () => {
+  const live = [
+    { id: "oz", kind: "food", start: now - hour, foodType: "formula", unit: "fl oz", amount: 2 },
+    { id: "ml", kind: "food", start: now - 2 * hour, foodType: "breast", unit: "mL", amount: 100 },
+    { id: "solids", kind: "food", start: now - 3 * hour, foodType: "solids", amount: 50 },
+    { id: "nurse", kind: "food", start: now - 4 * hour, foodType: "nursing", amount: null },
+    {
+      id: "older",
+      kind: "food",
+      start: now - 30 * hour,
+      foodType: "bottle",
+      unit: "mL",
+      amount: 150,
+    },
+  ] as CareEvent[];
+  const marks = trendMarks(live, [], now);
+  const series = (days: number) => milkSeries(chartPeriods(trendPeriods(marks, now, zone, days)));
+  expect(series(1)).toHaveLength(2);
+  expect(series(7).at(-1)?.ml).toBeCloseTo(79.57);
+  expect(series(7).at(-3)?.ml).toBeNull();
+  expect(series(30)).toHaveLength(15);
+  expect(series(30).at(-1)?.ml).toBeCloseTo(103.05);
+  expect(series(90).at(-1)?.ml).toBeCloseTo(103.05);
 });

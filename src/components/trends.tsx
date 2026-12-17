@@ -3,10 +3,23 @@ import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useMemo, useState, type PointerEvent } from "react";
 
 import { duration, type CareEvent, type SleepView } from "#/lib/events";
+import { snapshotWindows } from "#/lib/labels";
 import { localDate } from "#/lib/time";
-import { laneLabel, lanes, pattern, trendMarks, trendPeriods, type Lane } from "#/lib/trends";
+import {
+  chartPeriods,
+  milkSeries,
+  pattern,
+  trendMarks,
+  trendPeriods,
+  type Lane,
+} from "#/lib/trends";
 
-const ranges = [1, 7, 30, 90];
+import { TimeframeSelector } from "./timeframe-selector";
+
+const ranges = [
+  ...snapshotWindows,
+  { days: 90, label: "3M", description: "Last 90 days" },
+] as const;
 const colors = {
   Sleep: "sleep",
   Awake: "activity",
@@ -21,22 +34,134 @@ function laneColor(row: Lane) {
   return "light-dark(" + tone + ", color-mix(in srgb, " + tone + " 54%, white))";
 }
 type Period = ReturnType<typeof trendPeriods>[number];
+const dotLanes = ["Food", "Pee", "Poo", "Dry", "Weight"] as const;
+const mlLabel = (n: number) => Math.round(n) + " mL";
 
-function Chart({
+function MilkPlot({
   periods,
-  rows,
-  zone,
-
-  now,
+  days,
+  cursor,
 }: {
-  periods: Period[];
-  rows: Lane[];
-  zone: string;
-
-  now: number;
+  periods: ReturnType<typeof chartPeriods>;
+  days: Period[];
+  cursor: number | null;
 }) {
+  const day = days.length === 1;
+  const series = useMemo(() => milkSeries(periods), [periods]);
+  const measured = series.filter((p) => p.ml !== null);
+  const labels = new Set<string>();
+  let lastLabel = Infinity;
+  for (const p of measured.slice().reverse()) {
+    if (lastLabel - p.x >= 12) {
+      labels.add(p.id);
+      lastLabel = p.x;
+    }
+  }
+  const peak = Math.max(1, ...measured.map((p) => p.ml!));
+  const y = (n: number) => 88 - (68 * n) / peak;
+  const hasSleep = days.some((p) => p.value("Sleep") || p.value("Awake"));
+  if (!hasSleep && !measured.length) return null;
+  const segments = days.flatMap((p, i) =>
+    p.items.flatMap((m) => {
+      if (m.end === undefined) return [];
+      const span = p.to - p.from;
+      const start = Math.max(p.from, m.start);
+      return [
+        {
+          key: m.id + "-" + p.from,
+          awake: m.lanes.includes("Awake"),
+          left: (100 * (i + (start - p.from) / span)) / days.length,
+          width: (100 * (Math.min(m.end, p.to) - start)) / span / days.length,
+        },
+      ];
+    }),
+  );
+  return (
+    <div className="trend-lane">
+      <div className="lane-name">
+        {hasSleep && (
+          <>
+            <span className="sleep-key">Sleep</span>
+            <span className="sleep-key awake">Awake</span>
+          </>
+        )}
+        {!!measured.length && (
+          <span className="milk-key" style={{ color: laneColor("Food") }}>
+            {day ? "Milk · mL" : "Avg mL/feed"}
+          </span>
+        )}
+      </div>
+      <div className="lane-track milk-plot" aria-hidden="true">
+        <div className="sleep-bands">
+          {segments.map((s) => (
+            <span
+              key={s.key}
+              className={s.awake ? "awake" : ""}
+              style={{ left: s.left + "%", width: s.width + "%" }}
+            />
+          ))}
+        </div>
+        {!!measured.length && (
+          <div className="milk-line" style={{ color: laneColor("Food") }}>
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+              <path
+                d={series
+                  .map((p, i) =>
+                    p.ml === null
+                      ? ""
+                      : (series[i - 1]?.ml == null ? "M" : "L") + p.x + " " + y(p.ml),
+                  )
+                  .join(" ")}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinejoin="round"
+                vectorEffect="non-scaling-stroke"
+              />
+            </svg>
+            {measured.map((p) => {
+              const focused = cursor === p.time;
+              const show = cursor === null && labels.has(p.id);
+              return (
+                <span
+                  className="milk-point"
+                  key={p.id}
+                  data-selected={focused}
+                  style={{ left: p.x + "%", top: y(p.ml!) + "%" }}
+                >
+                  {(focused || show) && (
+                    <span
+                      className="milk-value"
+                      style={{
+                        transform:
+                          p.x < 5 ? "translateX(-15%)" : p.x > 95 ? "translateX(-85%)" : undefined,
+                      }}
+                    >
+                      {Math.round(p.ml!)}
+                    </span>
+                  )}
+                </span>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Chart({ days, zone, now }: { days: Period[]; zone: string; now: number }) {
+  const periods = useMemo(() => chartPeriods(days), [days]);
   const count = periods.length;
   const daily = count > 1;
+  const size = days.length / count;
+  const rows = useMemo(
+    () =>
+      dotLanes.filter((row) =>
+        periods.some((p) => p.items.some((m) => m.lanes.includes(row) && m.milk === undefined)),
+      ),
+    [periods],
+  );
   const [pinned, pin] = useState<number | null>(null);
   const [hover, preview] = useState<number | null>(null);
   const cursor = hover ?? pinned;
@@ -49,21 +174,9 @@ function Chart({
   const position = (t: number) => (100 * (t - from)) / (to - from);
   const date = (t: number) => localDate(t, zone).format("MMM D");
   const clock = (t: number) => localDate(t, zone).format("h:mm A");
-  const eventPeak = useMemo(
-    () =>
-      Math.max(
-        1,
-        ...periods.flatMap((p) => [
-          p.value("Pee"),
-          p.value("Poo"),
-          p.value("Food"),
-          p.value("Dry"),
-        ]),
-      ),
-    [periods],
-  );
-  const weightPeak = Math.max(1, ...periods.map((p) => p.value("Weight")));
-  const summary = useMemo(() => pattern(periods), [periods]);
+  const summary = useMemo(() => pattern(days), [days]);
+  const hasMilk = periods.some((p) => p.milk !== null);
+  const hasDiapers = rows.some((row) => row === "Pee" || row === "Poo" || row === "Dry");
   const points = useMemo(
     () =>
       Array.from(
@@ -94,18 +207,23 @@ function Chart({
     .filter(Boolean)
     .join(" · ");
   const ticks = daily
-    ? [from, periods[Math.floor(count / 2)]!.from, periods[count - 1]!.from]
+    ? [from, days[Math.floor(days.length / 2)]!.from, days[days.length - 1]!.from]
     : [from, (from + to) / 2, to];
   function locate(e: PointerEvent<HTMLDivElement>) {
     const rect = e.currentTarget.getBoundingClientRect();
     const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
     if (daily) return Math.min(count - 1, Math.floor(ratio * count));
     const target = from + ratio * (to - from);
-    const row = rows[Math.floor(((e.clientY - rect.top) / rect.height) * rows.length)];
+    const hovered = Array.from(
+      e.currentTarget.parentElement!.querySelectorAll<HTMLElement>(".trend-lane"),
+    ).find((lane) => {
+      const bounds = lane.getBoundingClientRect();
+      return e.clientY >= bounds.top && e.clientY <= bounds.bottom;
+    });
+    const row = hovered?.dataset.lane as Lane | undefined;
     const near = items.filter(
       (m) =>
-        row &&
-        m.lanes.includes(row) &&
+        (row ? m.lanes.includes(row) && m.milk === undefined : m.milk !== undefined) &&
         m.end === undefined &&
         (Math.abs(m.start - target) * rect.width) / (to - from) < 14,
     );
@@ -121,53 +239,56 @@ function Chart({
     pin(null);
     preview(null);
   }
-  const selected = daily ? date(current.from) : clock(time);
-  const comparison =
-    daily &&
-    index > 0 &&
-    index < count - 1 &&
-    rows.find((row) => current.value(row) > 0 && periods[index - 1]!.value(row) > 0);
-  const difference = comparison
-    ? current.value(comparison) - periods[index - 1]!.value(comparison)
-    : 0;
+  const endDate = localDate(current.to - 1, zone);
+  const selected = daily
+    ? date(current.from) +
+      (size > 1
+        ? " - " +
+          endDate.format(endDate.isSame(localDate(current.from, zone), "month") ? "D" : "MMM D")
+        : "")
+    : clock(time);
   function caption() {
     if (!active) return summary.label;
     if (!daily) return details || "No entry at this time";
-    if (!current.items.length) return "No entries this day";
-    if (!comparison) {
-      const insight = pattern([current]);
-      return insight.label + " · " + insight.value;
+    if (!current.items.length) return "No entries in this period";
+    const notes = [];
+    if (current.milk !== null) notes.push(mlLabel(current.milk) + " per feed");
+    if (current.value("Sleep")) notes.push(duration(current.value("Sleep")) + " asleep");
+    if (current.value("Weight")) notes.push(current.value("Weight") / 1000 + " kg");
+    for (const row of rows) {
+      if (row === "Weight") continue;
+      const n = current.items.filter((m) => m.lanes.includes(row) && m.milk === undefined).length;
+      if (n) notes.push(n + " " + (row === "Food" ? "other feeds" : row.toLowerCase()));
     }
-    const change =
-      difference === 0
-        ? "Same as previous day"
-        : (difference > 0 ? "+" : "-") +
-          laneLabel(comparison, Math.abs(difference)) +
-          " vs previous day";
-    return comparison + " · " + change;
+    return notes.join(" · ") || "Estimated awake time";
   }
   return (
     <section className="card trend mt-0">
       <div className="trend-readout">
         <div>
-          <div className="text-caption font-control text-muted">
-            {active
-              ? daily
-                ? index === count - 1
-                  ? "Today so far"
-                  : localDate(current.from, zone).format("dddd")
-                : date(time)
-              : daily
-                ? date(from) + " - " + date(periods[count - 1]!.from)
-                : "Last 24 hours"}
+          {daily && (
+            <div className="text-caption font-control text-muted">
+              {!active
+                ? date(from) + " - " + date(days[days.length - 1]!.from)
+                : index === count - 1
+                  ? size === 1
+                    ? "Today so far"
+                    : "Through today"
+                  : size > 1
+                    ? size + " days"
+                    : localDate(current.from, zone).format("dddd")}
+            </div>
+          )}
+          <div className="flex items-baseline gap-inline">
+            <strong>{active ? selected : summary.value}</strong>
+            {!daily && active && <span className="text-caption text-muted">{date(time)}</span>}
           </div>
-          <strong>{active ? selected : summary.value}</strong>
         </div>
         {daily && (
           <div className="flex">
             <Button
               className="grid size-touch place-items-center"
-              aria-label="Previous day"
+              aria-label={size === 1 ? "Previous day" : "Previous period"}
               disabled={!index}
               onClick={() => pin(index - 1)}
             >
@@ -175,7 +296,7 @@ function Chart({
             </Button>
             <Button
               className="grid size-touch place-items-center"
-              aria-label="Next day"
+              aria-label={size === 1 ? "Next day" : "Next period"}
               disabled={index === count - 1}
               onClick={() => pin(index + 1)}
             >
@@ -201,94 +322,46 @@ function Chart({
           ))}
         </div>
         <div className="relative">
-          {rows.map((row) => {
-            return (
-              <div
-                className="trend-lane"
-                key={row}
-                style={{
-                  color: laneColor(row),
-                  minHeight: daily ? Math.max(42, 158 / rows.length) : undefined,
-                }}
-              >
-                <span className="lane-name">
-                  {row === "Sleep" ? (
-                    <>
-                      <span style={{ color: laneColor("Sleep") }}>Sleep</span>
-                      <span style={{ color: laneColor("Awake") }}>Awake</span>
-                    </>
-                  ) : (
-                    row
-                  )}
-                </span>
-                <span className="lane-track" aria-hidden="true">
-                  {daily ? (
-                    periods.map((p, i) => {
-                      const sleep = row === "Sleep";
-                      const peak = sleep
-                        ? p.to - p.from
-                        : row === "Weight"
-                          ? weightPeak
-                          : eventPeak;
-                      const height = (lane: Lane) => (100 * p.value(lane)) / peak + "%";
-                      if (!p.value(row) && !(sleep && p.value("Awake"))) return null;
-                      return (
-                        <span
-                          key={p.from}
-                          className={"lane-column" + (i === count - 1 ? " partial" : "")}
-                          style={{
-                            left: (i + 0.14) * width + "%",
-                            width: width * 0.72 + "%",
-                            opacity: active && i !== index ? 0.48 : 1,
-                          }}
-                        >
-                          {sleep && p.value("Awake") > 0 && (
-                            <span
-                              className="lane-bar"
-                              style={{ height: height("Awake"), color: laneColor("Awake") }}
-                            />
-                          )}
-                          {p.value(row) > 0 && (
-                            <span className="lane-bar" style={{ height: height(row) }} />
-                          )}
-                        </span>
-                      );
-                    })
-                  ) : (
-                    <>
-                      {[0, 25, 50, 75, 100].map((t) => (
-                        <span key={t} className="lane-grid" style={{ left: t + "%" }} />
-                      ))}
-                      {items
-                        .filter(
-                          (m) =>
-                            m.lanes.includes(row) || (row === "Sleep" && m.lanes.includes("Awake")),
-                        )
-                        .map((m) => {
-                          const left = Math.max(0, position(m.start));
-                          const focused = phase === m || hits.includes(m);
-                          return (
-                            <span
-                              key={m.id}
-                              className={m.end === undefined ? "lane-point" : "lane-span"}
-                              style={{
-                                color: laneColor(m.lanes[0]!),
-                                left: left + "%",
-                                width:
-                                  m.end === undefined
-                                    ? undefined
-                                    : Math.min(100, position(m.end)) - left + "%",
-                                opacity: active && !focused ? 0.38 : 1,
-                              }}
-                            />
-                          );
-                        })}
-                    </>
-                  )}
-                </span>
+          <MilkPlot periods={periods} days={days} cursor={daily ? cursor : active ? time : null} />
+          {rows.map((row) => (
+            <div className="trend-lane" key={row} data-lane={row} style={{ color: laneColor(row) }}>
+              <div className="lane-name">{row === "Food" ? "Other food" : row}</div>
+              <div className="lane-track" aria-hidden="true">
+                {periods.map((p, i) => {
+                  const events = p.items.filter(
+                    (m) => m.lanes.includes(row) && m.milk === undefined,
+                  );
+                  if (daily) {
+                    if (!events.length) return null;
+                    const diameter =
+                      row === "Weight" ? 8 : Math.min(14, 4 + Math.sqrt(events.length / size) * 3);
+                    return (
+                      <span
+                        key={p.from}
+                        className="lane-point"
+                        style={{
+                          left: (i + 0.5) * width + "%",
+                          width: diameter,
+                          height: diameter,
+                          opacity: active && i !== index ? 0.45 : 1,
+                        }}
+                      />
+                    );
+                  }
+                  return events.map((m) => (
+                    <span
+                      key={m.id}
+                      className="lane-point"
+                      style={{
+                        left: position(m.start) + "%",
+                        opacity: active && !hits.includes(m) ? 0.45 : 1,
+                      }}
+                    />
+                  ));
+                })}
               </div>
-            );
-          })}
+            </div>
+          ))}
           <div
             className="trend-scrub"
             onPointerDown={(e) => {
@@ -315,7 +388,7 @@ function Chart({
             {active && <span className="trend-cursor" style={{ left: x + "%" }} />}
             <input
               type="range"
-              aria-label={daily ? "Selected day" : "Selected time"}
+              aria-label={size > 1 ? "Selected period" : daily ? "Selected day" : "Selected time"}
               aria-valuetext={
                 active ? selected + " " + (daily ? caption() : details) : "Range summary"
               }
@@ -334,7 +407,16 @@ function Chart({
         </div>
       </div>
       <div className="trend-foot">
-        {daily ? "Drag to compare days · Stripes mark today" : "Hold and slide to inspect events"}
+        {daily
+          ? [
+              hasMilk
+                ? (size === 1 ? "Daily" : size + "-day") + " milk averages"
+                : "Drag to compare",
+              hasDiapers ? "Larger dots mean more changes" : null,
+            ]
+              .filter(Boolean)
+              .join(" · ")
+          : "Hold and slide to inspect events"}
       </div>
     </section>
   );
@@ -357,39 +439,20 @@ export function Trends({
     () => trendPeriods(trendMarks(live, sleeps, now), now, zone, days),
     [live, sleeps, now, zone, days],
   );
-  const present = (row: Lane) => periods.some((p) => p.items.some((m) => m.lanes.includes(row)));
-  const rows = lanes.filter(
-    (row) => row !== "Awake" && (present(row) || (row === "Sleep" && present("Awake"))),
-  );
   return (
-    <div className="grid min-w-0 gap-stack">
-      <div className="summary-title">
-        <h2>Trends</h2>
-        <div className="trend-ranges" role="group" aria-label="Trend range">
-          {ranges.map((n, i) => (
-            <Button
-              key={n}
-              aria-pressed={days === n}
-              onClick={() => {
-                setDays(n);
-              }}
-            >
-              {["24H", "7D", "1M", "3M"][i]}
-            </Button>
-          ))}
-        </div>
+    <div className="grid min-w-0 gap-tight">
+      <div className="justify-self-end">
+        <TimeframeSelector
+          label="Trend range"
+          options={ranges}
+          days={days}
+          onChange={(option) => setDays(option.days)}
+        />
       </div>
       {!periods.some((p) => p.items.length) ? (
         <section className="card empty">No entries in this range.</section>
       ) : (
-        <Chart
-          key={days}
-          periods={periods}
-          rows={rows}
-          zone={zone}
-
-          now={now}
-        />
+        <Chart key={days} days={periods} zone={zone} now={now} />
       )}
     </div>
   );

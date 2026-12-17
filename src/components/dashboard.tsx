@@ -9,6 +9,7 @@ import { snapshotWindows, homeLabels, diaperCounts, entryContent } from "#/lib/l
 import { journalClock } from "#/lib/time";
 
 import { EntryIcon } from "./entry-icon";
+import { TimeframeSelector } from "./timeframe-selector";
 
 function lastLogged(ms: number) {
   return ms < 60000 ? "Just now" : `${duration(ms)} ago`;
@@ -119,21 +120,12 @@ export function Dashboard({
         <h2 className="text-meta font-control">
           {snapshot.partial ? homeLabels.sinceBirth : timeframe.description}
         </h2>
-        <div className="grid grid-cols-3" role="group" aria-label={homeLabels.timeframe}>
-          {snapshotWindows.map((option) => (
-            <Button
-              className="group grid min-h-touch min-w-touch place-items-center"
-              key={option.days}
-              aria-pressed={timeframe.days === option.days}
-              title={option.description}
-              onClick={() => setTimeframe(option)}
-            >
-              <span className="grid min-h-7 w-full place-items-center rounded-pill text-center leading-none group-aria-pressed:bg-accent-soft group-aria-pressed:text-accent">
-                {option.label}
-              </span>
-            </Button>
-          ))}
-        </div>
+        <TimeframeSelector
+          label={homeLabels.timeframe}
+          options={snapshotWindows}
+          days={timeframe.days}
+          onChange={setTimeframe}
+        />
       </div>
       <div className="grid gap-stack phone:gap-inline">
         <Snapshot
