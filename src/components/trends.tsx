@@ -11,6 +11,7 @@ import {
   pattern,
   trendMarks,
   trendPeriods,
+  weightSeries,
   type Lane,
 } from "#/lib/trends";
 
@@ -34,10 +35,49 @@ function laneColor(row: Lane) {
   return "light-dark(" + tone + ", color-mix(in srgb, " + tone + " 54%, white))";
 }
 type Period = ReturnType<typeof trendPeriods>[number];
-const dotLanes = ["Food", "Pee", "Poo", "Dry", "Weight"] as const;
+const dotLanes = ["Food", "Pee", "Poo", "Dry"] as const;
 const mlLabel = (n: number) => Math.round(n) + " mL";
 
-function MilkPlot({
+function WeightOverlay({
+  weights,
+  cursor,
+}: {
+  weights: ReturnType<typeof weightSeries>;
+  cursor: number | null;
+}) {
+  const values = weights.map((p) => p.grams);
+  const low = Math.min(...values);
+  const high = Math.max(...values);
+  const span = Math.max(high - low, high * 0.1);
+  const y = (grams: number) => 55 - (56 * (grams - (low + high) / 2)) / span;
+  return (
+    <div className="weight-line" style={{ color: laneColor("Weight") }}>
+      {weights.length > 1 && (
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+          <polyline
+            points={weights.map((p) => p.x + "," + y(p.grams)).join(" ")}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeDasharray="5 4"
+            strokeOpacity="0.65"
+            vectorEffect="non-scaling-stroke"
+          />
+        </svg>
+      )}
+      {weights.map((p) => (
+        <span
+          key={p.id}
+          className="weight-point"
+          data-selected={cursor === p.time}
+          style={{ left: p.x + "%", top: y(p.grams) + "%" }}
+        />
+      ))}
+    </div>
+  );
+}
+
+function CombinedPlot({
   periods,
   days,
   cursor,
@@ -48,6 +88,7 @@ function MilkPlot({
 }) {
   const day = days.length === 1;
   const series = useMemo(() => milkSeries(periods), [periods]);
+  const weights = useMemo(() => weightSeries(periods), [periods]);
   const measured = series.filter((p) => p.ml !== null);
   const labels = new Set<string>();
   let lastLabel = Infinity;
@@ -60,7 +101,7 @@ function MilkPlot({
   const peak = Math.max(1, ...measured.map((p) => p.ml!));
   const y = (n: number) => 88 - (68 * n) / peak;
   const hasSleep = days.some((p) => p.value("Sleep") || p.value("Awake"));
-  if (!hasSleep && !measured.length) return null;
+  if (!hasSleep && !measured.length && !weights.length) return null;
   const segments = days.flatMap((p, i) =>
     p.items.flatMap((m) => {
       if (m.end === undefined) return [];
@@ -90,6 +131,11 @@ function MilkPlot({
             {day ? "Milk · mL" : "Avg mL/feed"}
           </span>
         )}
+        {!!weights.length && (
+          <span className="weight-key" style={{ color: laneColor("Weight") }}>
+            Weight · kg
+          </span>
+        )}
       </div>
       <div className="lane-track milk-plot" aria-hidden="true">
         <div className="sleep-bands">
@@ -101,6 +147,7 @@ function MilkPlot({
             />
           ))}
         </div>
+        {!!weights.length && <WeightOverlay weights={weights} cursor={cursor} />}
         {!!measured.length && (
           <div className="milk-line" style={{ color: laneColor("Food") }}>
             <svg viewBox="0 0 100 100" preserveAspectRatio="none">
@@ -223,7 +270,9 @@ function Chart({ days, zone, now }: { days: Period[]; zone: string; now: number 
     const row = hovered?.dataset.lane as Lane | undefined;
     const near = items.filter(
       (m) =>
-        (row ? m.lanes.includes(row) && m.milk === undefined : m.milk !== undefined) &&
+        (row
+          ? m.lanes.includes(row) && m.milk === undefined
+          : m.milk !== undefined || m.grams !== undefined) &&
         m.end === undefined &&
         (Math.abs(m.start - target) * rect.width) / (to - from) < 14,
     );
@@ -256,7 +305,6 @@ function Chart({ days, zone, now }: { days: Period[]; zone: string; now: number 
     if (current.value("Sleep")) notes.push(duration(current.value("Sleep")) + " asleep");
     if (current.value("Weight")) notes.push(current.value("Weight") / 1000 + " kg");
     for (const row of rows) {
-      if (row === "Weight") continue;
       const n = current.items.filter((m) => m.lanes.includes(row) && m.milk === undefined).length;
       if (n) notes.push(n + " " + (row === "Food" ? "other feeds" : row.toLowerCase()));
     }
@@ -322,7 +370,11 @@ function Chart({ days, zone, now }: { days: Period[]; zone: string; now: number 
           ))}
         </div>
         <div className="relative">
-          <MilkPlot periods={periods} days={days} cursor={daily ? cursor : active ? time : null} />
+          <CombinedPlot
+            periods={periods}
+            days={days}
+            cursor={daily ? cursor : active ? time : null}
+          />
           {rows.map((row) => (
             <div className="trend-lane" key={row} data-lane={row} style={{ color: laneColor(row) }}>
               <div className="lane-name">{row === "Food" ? "Other food" : row}</div>
@@ -333,8 +385,7 @@ function Chart({ days, zone, now }: { days: Period[]; zone: string; now: number 
                   );
                   if (daily) {
                     if (!events.length) return null;
-                    const diameter =
-                      row === "Weight" ? 8 : Math.min(14, 4 + Math.sqrt(events.length / size) * 3);
+                    const diameter = Math.min(14, 4 + Math.sqrt(events.length / size) * 3);
                     return (
                       <span
                         key={p.from}

@@ -143,6 +143,30 @@ export function chartPeriods(days: TrendPeriod[]) {
   });
 }
 
+export function weightSeries(periods: ReturnType<typeof chartPeriods>) {
+  if (periods.length === 1) {
+    const { items, from, to } = periods[0]!;
+    return items.flatMap((m) =>
+      m.grams === undefined
+        ? []
+        : [
+            {
+              id: m.id,
+              x: (100 * (m.start - from)) / (to - from),
+              grams: m.grams,
+              time: m.start,
+            },
+          ],
+    );
+  }
+  return periods.flatMap((p, i) => {
+    const grams = p.value("Weight");
+    return grams
+      ? [{ id: String(p.from), x: (100 * (i + 0.5)) / periods.length, grams, time: i }]
+      : [];
+  });
+}
+
 export function milkSeries(periods: ReturnType<typeof chartPeriods>) {
   const first = periods[0]!;
   if (periods.length === 1) {

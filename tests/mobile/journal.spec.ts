@@ -71,6 +71,15 @@ async function openJournal(
         { ...diaper(ago - 18), diaperType: i % 3 === 0 ? "mixed" : "wet" },
       );
     }
+    for (const day of [0, 4]) {
+      events.push({
+        ...diaper(day * 1440 + 180),
+        kind: "weight",
+        diaperType: "",
+        amount: 3400 - day * 30,
+        unit: "g",
+      });
+    }
     for (let day = 1; day < 30; day++) {
       for (let feed = 0; feed < 5; feed++) {
         const ago = day * 1440 + feed * 250 + 60;
@@ -735,7 +744,7 @@ test("Trends aligns care events in a combined chart", async ({ page }, testInfo)
   await expect(page.getByText("Event details")).toHaveCount(0);
   await expect(page.getByText("Total", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("group", { name: "Trend category" })).toHaveCount(0);
-  await expect(page.locator(".trend-lane")).toHaveCount(3);
+  await expect(page.locator(".trend-lane")).toHaveCount(2);
   await expect(page.locator(".sleep-bands span")).toHaveCount(2);
   await button("1W").click();
   await page.screenshot({ path: testInfo.outputPath("trends-week.png"), animations: "disabled" });
@@ -780,12 +789,16 @@ test("measured milk follows sleep timing and mixed changes appear in both dot ro
   await openJournal(page, "milk", now.getTime());
   await page.getByRole("button", { name: "Trends" }).tap();
   await expect(page.locator(".milk-point")).toHaveCount(7);
+  await expect(page.locator(".weight-point")).toHaveCount(1);
+  await expect(page.locator(".weight-line polyline")).toHaveCount(0);
   await expect(page.locator(".milk-line path")).toHaveAttribute("d", /M.*L/);
   await expect(page.locator('[data-lane="Pee"] .lane-point')).toHaveCount(7);
   await expect(page.locator('[data-lane="Poo"] .lane-point')).toHaveCount(3);
   await page.screenshot({ path: testInfo.outputPath("milk.png"), animations: "disabled" });
   await page.getByRole("button", { name: "1W" }).tap();
   await expect(page.locator(".milk-point")).toHaveCount(7);
+  await expect(page.locator(".weight-point")).toHaveCount(2);
+  await expect(page.locator(".weight-line polyline")).toHaveAttribute("points", /^\S+ \S+$/);
   await expect(page.locator(".milk-value").last()).toHaveText("104");
   await page.screenshot({ path: testInfo.outputPath("milk-week.png"), animations: "disabled" });
   await page.getByRole("button", { name: "1M" }).tap();
@@ -796,5 +809,8 @@ test("measured milk follows sleep timing and mixed changes appear in both dot ro
   }
   await page.getByRole("button", { name: "Previous period" }).tap();
   await expect(page.locator(".trend-caption")).toContainText("mL per feed");
+  await expect(page.locator(".trend-caption")).not.toContainText("kg");
+  await page.getByRole("button", { name: "Previous period" }).tap();
+  await expect(page.locator(".trend-caption")).toContainText("3.28 kg");
   await page.screenshot({ path: testInfo.outputPath("milk-period.png"), animations: "disabled" });
 });
