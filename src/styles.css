@@ -697,8 +697,22 @@
   .sleep-options button {
     min-width: clamp(48px, 14vw, 60px);
   }
+  .sleep-summary {
+    @apply relative px-inline text-meta;
+  }
+  .sleep-date {
+    @apply flex min-h-touch items-center text-label font-emphasis;
+  }
+  .sleep-details {
+    @apply absolute top-0 right-0 flex min-h-touch items-center gap-tight px-inline text-meta font-control text-accent;
+  }
+  .sleep-session {
+    @apply py-stack text-detail;
+    border-bottom: 1px solid var(--color-line);
+  }
   .sleep-legend {
-    @apply gap-stack;
+    @apply gap-gutter px-inline pb-inline;
+    justify-content: center;
   }
   .sleep-key {
     @apply gap-tight;
@@ -722,42 +736,55 @@
     margin-inline: -8px;
   }
   .sleep-period {
-    @apply block w-full rounded-control p-inline text-meta;
+    @apply relative block min-h-touch w-full rounded-chip p-inline text-meta;
+    -webkit-touch-callout: none;
+    font-variant-numeric: tabular-nums;
+  }
+  .sleep-period:active:not(:disabled) {
+    transform: none;
+  }
+  .sleep-period:first-of-type {
+    margin-bottom: var(--spacing-stack);
+  }
+  .sleep-period:first-of-type::after {
+    content: "";
+    position: absolute;
+    inset: auto var(--spacing-inline) -6px;
+    border-bottom: 1px solid var(--color-line);
+  }
+  .sleep-preview {
+    @apply hidden text-caption text-muted;
+  }
+  @media (hover: hover) and (pointer: fine) and (min-width: 600px) {
+    .sleep-period:hover[aria-pressed="false"] {
+      background: var(--color-canvas);
+    }
+    .sleep-period:is(:hover, :focus-visible) .sleep-preview {
+      display: block;
+    }
   }
   .sleep-period[aria-pressed="false"] strong:first-child {
     @apply font-label text-muted;
   }
   .sleep-period[aria-pressed="true"] {
-    padding-block: var(--spacing-stack) var(--spacing-gutter);
     color: var(--color-accent);
-  }
-  .sleep-axis {
-    @apply mt-compact grid;
-    grid-template-columns: repeat(3, 1fr);
-  }
-  .sleep-metrics,
-  .sleep-axis {
-    @apply text-caption text-muted;
+    background: var(--color-accent-soft);
   }
   .sleep-metrics {
-    display: flex;
-    justify-content: space-between;
-    text-align: left;
-    margin-block: var(--spacing-stack) var(--spacing-gutter);
+    @apply grid text-caption text-muted;
+    grid-template-columns: 2.35fr 1.8fr 1fr;
+    margin-block: var(--spacing-tight) var(--spacing-gutter);
+    font-variant-numeric: tabular-nums;
   }
   .sleep-metrics strong {
     @apply block font-emphasis tracking-heading text-ink;
-    font-size: clamp(19px, 5.6vw, 24px);
-    margin-top: 2px;
+    font-size: clamp(17px, 5vw, 21px);
+    line-height: 34px;
+    white-space: nowrap;
   }
   .sleep-metrics > span:first-child strong {
     color: var(--color-accent);
-  }
-  .sleep-axis span:first-child {
-    text-align: left;
-  }
-  .sleep-axis span:last-child {
-    text-align: right;
+    font-size: clamp(22px, 6.6vw, 30px);
   }
   .sleep-empty {
     display: block;

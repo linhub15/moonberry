@@ -319,6 +319,7 @@ test("Sleep trends compare Last 24h and calendar days", async ({ page }, testInf
   await expect(rows).toHaveCount(3);
   await expect(rows.first()).toHaveAttribute("aria-pressed", "true");
   await expect(rows.first()).toContainText("Last 24h");
+  await expect(rows.first()).toContainText("from 12:00 PM");
   await expect(rows.nth(1)).toContainText("Today");
   await expect(rows.nth(2)).toContainText("Yesterday");
   await expect(trend.locator(".sleep-future")).toHaveCount(1);
@@ -330,10 +331,20 @@ test("Sleep trends compare Last 24h and calendar days", async ({ page }, testInf
   await expect(rows).toHaveCount(8);
 
   await trend.screenshot({ path: testInfo.outputPath("sleep-chart.png") });
+  const summary = trend.getByRole("status");
+  const positions = () =>
+    rows.evaluateAll((buttons) => buttons.map((row) => row.getBoundingClientRect().top + scrollY));
+  const initial = await positions();
+  await expect(summary).toContainText("Last 24h");
+  await rows.nth(2).tap();
+  await expect(summary).toContainText("Yesterday · Dec 15");
+  expect(await positions()).toEqual(initial);
   await rows.nth(1).tap();
   await expect(rows.nth(1)).toHaveAttribute("aria-pressed", "true");
-  await expect(rows.nth(1)).toContainText("Longest1h 35m");
-  await expect(rows.nth(1)).toContainText("Later");
+  await expect(summary).toContainText("Today · Dec 16");
+  await expect(summary).toContainText("Longest1h 35m");
+  await expect(trend).toContainText("Later");
+  expect(await positions()).toEqual(initial);
   await trend.screenshot({ path: testInfo.outputPath("sleep-today.png") });
   await expect(trend.locator(".sleep-metrics")).toHaveCount(1);
   await trend.getByRole("button", { name: "Table" }).tap();
@@ -345,6 +356,57 @@ test("Sleep trends compare Last 24h and calendar days", async ({ page }, testInf
   await expect(rows).toHaveCount(3);
   await expect(page.locator("body")).toHaveJSProperty("scrollWidth", page.viewportSize()!.width);
   journal.verify();
+});
+
+test("Sleep details open by touch hold or the Details button", async ({ page }, testInfo) => {
+  const now = new Date("2026-12-16T12:00:00Z");
+  await page.clock.setFixedTime(now);
+  const journal = await openJournal(page, "week", now.getTime());
+  await page.locator(".snapshot.sleep").tap();
+  const today = page.locator(".sleep-period").nth(1);
+  await today.scrollIntoViewIfNeeded();
+  await expect(today.locator(".sleep-preview")).toBeHidden();
+  const box = (await today.boundingBox())!;
+  const client = await page.context().newCDPSession(page);
+  await client.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x: box.x + box.width / 2, y: box.y + 15 }],
+  });
+  const sheet = page.getByRole("dialog");
+  await expect(sheet).toBeVisible();
+  await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect(sheet).toContainText("Today · Dec 16");
+  await expect(sheet.getByRole("listitem")).toHaveCount(3);
+  await expect(sheet).toContainText("3h 40m asleep");
+  await sheet.screenshot({ path: testInfo.outputPath("sessions.png") });
+  await sheet.getByRole("button", { name: "Close" }).tap();
+  await expect(sheet).toBeHidden();
+  await expect(today).toHaveAttribute("aria-pressed", "true");
+  await page.locator(".sleep-details").tap();
+  await expect(sheet).toBeVisible();
+  journal.verify();
+});
+
+test.describe("Desktop sleep chart", () => {
+  test.use({ hasTouch: false, isMobile: false, viewport: { width: 1280, height: 900 } });
+  test("previews without selecting and supports keyboard selection", async ({ page }, testInfo) => {
+    const now = new Date("2026-12-16T12:00:00Z");
+    await page.clock.setFixedTime(now);
+    const journal = await openJournal(page, "week", now.getTime());
+    await page.locator(".snapshot.sleep").click();
+    const today = page.locator(".sleep-period").nth(1);
+    await today.hover();
+    await expect(today.locator(".sleep-preview")).toBeVisible();
+    await expect(today).toHaveAttribute("aria-pressed", "false");
+    await page.locator(".trend").screenshot({ path: testInfo.outputPath("hover.png") });
+    await today.press("Enter");
+    await expect(today).toHaveAttribute("aria-pressed", "true");
+    await page.locator(".sleep-details").press("Enter");
+    await expect(page.getByRole("dialog")).toContainText("Today · Dec 16");
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toBeHidden();
+    journal.verify();
+  });
 });
 
 test("sync stays quiet until a failure and Retry catches up", async ({ page }) => {
