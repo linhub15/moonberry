@@ -525,6 +525,9 @@ function ChildJournal({
                   sleepMap={sleepMap}
                   pending={journal.pending}
                   zone={zone}
+                  onLink={(event) =>
+                    void journal.save(event).catch((error: Error) => setNotice(error.message))
+                  }
                   onEdit={setEditor}
                   onTag={selectTag}
                   onDiscard={journal.discard}

@@ -52,6 +52,7 @@ export interface CareEvent {
   side: string;
   diaperType: string;
   fedAsleep: boolean;
+  feedLink?: { previousId: string; join: boolean };
   wasWakeEvidence: boolean;
   previousStarts?: number[];
 }
@@ -341,6 +342,22 @@ export function validateDraft(value: unknown): EventDraft {
   if (measured && foodType !== "bottle" && !amount) throw new Error("Enter the amount of milk.");
   if (v.kind === "diaper" && !Object.hasOwn(diaperTypes, diaperType))
     throw new Error("Select a diaper type.");
+  const link = v.feedLink;
+  let feedLink: CareEvent["feedLink"];
+  if (measured && amount !== null && link !== undefined) {
+    if (
+      !link ||
+      typeof link !== "object" ||
+      !("previousId" in link) ||
+      typeof link.previousId !== "string" ||
+      !/^[a-f0-9-]{36}$/i.test(link.previousId) ||
+      link.previousId === id ||
+      !("join" in link) ||
+      typeof link.join !== "boolean"
+    )
+      throw new Error("Invalid feed link");
+    feedLink = { previousId: link.previousId, join: link.join };
+  }
   const author = str("author", 60);
   if (!author) throw new Error("Enter a caregiver name");
   const kind = v.kind as Kind;
@@ -366,6 +383,7 @@ export function validateDraft(value: unknown): EventDraft {
     unit,
     side: str("side", 20),
     diaperType,
+    ...(feedLink ? { feedLink } : {}),
     fedAsleep: v.fedAsleep === true,
     deleted: v.deleted === true,
     mutationId: str("mutationId", 80),

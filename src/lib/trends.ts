@@ -6,6 +6,7 @@ import {
   type CareEvent,
   type SleepView,
 } from "./events";
+import { feedSessions } from "./feed-sessions";
 import { localDate } from "./time";
 
 const lanes = ["Sleep", "Awake", "Food", "Pee", "Poo", "Dry", "Weight", "Height"] as const;
@@ -22,7 +23,7 @@ type Mark = {
   ongoing?: boolean;
 };
 
-export function trendMarks(live: CareEvent[], sleeps: SleepView[], now: number) {
+export function trendMarks(live: CareEvent[], sleeps: SleepView[], now: number, grouped = false) {
   const marks: Mark[] = [];
 
   for (const [i, s] of sleeps.entries()) {
@@ -48,7 +49,15 @@ export function trendMarks(live: CareEvent[], sleeps: SleepView[], now: number) 
         estimated: true,
       });
   }
+  const sessions = grouped
+    ? feedSessions(
+        live.filter((e) => e.start <= now),
+        new Map(sleeps.map((s) => [s.event.id, s])),
+      ).sessions
+    : null;
   for (const e of live) {
+    const session = sessions?.get(e.id);
+    if (session && session.first.id !== e.id) continue;
     if (e.start > now) continue;
     const start = e.start;
     if (e.kind === "food")
@@ -56,11 +65,13 @@ export function trendMarks(live: CareEvent[], sleeps: SleepView[], now: number) 
         id: e.id,
         start,
         lanes: ["Food"],
-        milk: measuredMilk(e) ?? undefined,
+        milk: session?.milk ?? measuredMilk(e) ?? undefined,
         label:
-          detail(e) +
-          (e.amount === null ? "" : " · " + e.amount + " " + e.unit) +
-          (e.fedAsleep ? " · Asleep" : ""),
+          session && session.portions.length > 1
+            ? `Feed session · ${Math.round(session.milk)} mL · ${session.portions.length} portions`
+            : detail(e) +
+              (e.amount === null ? "" : " · " + e.amount + " " + e.unit) +
+              (e.fedAsleep ? " · Asleep" : ""),
       });
     if (e.kind === "weight")
       marks.push({
@@ -223,7 +234,7 @@ function median(values: number[]) {
   );
 }
 
-export function pattern(periods: TrendPeriod[]) {
+export function pattern(periods: TrendPeriod[], grouped = false) {
   const from = periods[0]!.from;
   const to = periods.at(-1)!.to;
   const items = periods.flatMap((p, i) => p.items.filter((m) => !i || m.start >= p.from));
@@ -237,7 +248,7 @@ export function pattern(periods: TrendPeriod[]) {
   if (measured.length >= 2)
     return {
       value: Math.round(milkAverage(measured)!) + " mL",
-      label: "Average per measured feed",
+      label: grouped ? "Average per measured feed session" : "Average per measured feed",
     };
   const only = feeds.length === 1 ? feeds[0] : undefined;
   if (only) {

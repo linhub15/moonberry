@@ -150,3 +150,63 @@ it("clips the line from the last earlier reading without adding a measurement", 
   expect(series(live.slice(0, 2)).line).toEqual([]);
   expect(series(live.slice(2)).line).toHaveLength(1);
 });
+
+function portion(minutes: number, changes: Partial<CareEvent> = {}) {
+  return {
+    id: String(minutes),
+    kind: "food",
+    foodType: "formula",
+    start: now - hour * 2 + minutes * 60000,
+    amount: 20,
+    unit: "mL",
+    ...changes,
+  } as CareEvent;
+}
+
+it("groups measured portions across diapers up to 30 minutes apart and 60 minutes overall", () => {
+  const events = [
+    portion(61),
+    portion(60),
+    portion(30),
+    portion(15, { kind: "diaper" }),
+    portion(0),
+    portion(92),
+  ];
+  const marks = trendMarks(events, [], now, true);
+  expect(marks.map((m) => m.milk)).toEqual([60, undefined, 20, 20]);
+  expect(trendMarks(events, [], now).filter((m) => m.milk)).toHaveLength(5);
+  expect(pattern(trendPeriods(marks, now, zone, 1), true).value).toBe("33 mL");
+});
+
+it("respects explicit joins and splits only for consecutive portions without intervening sleep", () => {
+  const first = portion(0);
+  const next = portion(40, {
+    feedLink: { previousId: first.id, join: true },
+    unit: "fl oz",
+    amount: 1,
+  });
+  const last = portion(45, { feedLink: { previousId: next.id, join: false } });
+  const milk = (...events: CareEvent[]) => trendMarks(events, [], now, true).map((m) => m.milk);
+  expect(milk(first, next, last)).toEqual([20 + 29.5735295625, 20]);
+  expect(milk(first, portion(20, { kind: "sleep" }), next, last)).toHaveLength(3);
+  expect(milk(first, portion(5), next, last)).toHaveLength(3);
+  expect(milk(first, portion(1, { kind: "sleep" }), portion(2))).toEqual([20, 20]);
+});
+
+it("keeps both automatic and manual groups within a wake window even for a 15 minute nap", () => {
+  const first = portion(0);
+  const nap = portion(5, { kind: "sleep", end: portion(20).start });
+  const wake = portion(20);
+  const during = portion(15, { fedAsleep: true });
+  const marks = (...events: CareEvent[]) =>
+    trendMarks(events, sleepViews(events), now, true)
+      .filter((m) => m.milk !== undefined)
+      .map((m) => m.milk);
+  expect(marks(first, nap, wake)).toEqual([20, 20]);
+  expect(marks(first, nap, { ...wake, feedLink: { previousId: first.id, join: true } })).toEqual([
+    20, 20,
+  ]);
+  expect(marks(first, nap, during, wake, portion(25))).toEqual([20, 20, 40]);
+  expect(marks(first, { ...nap, end: null }, during, wake, portion(25))).toEqual([20, 20, 40]);
+  expect(marks(first, { ...nap, deleted: true }, wake)).toEqual([40]);
+});

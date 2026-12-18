@@ -6,7 +6,7 @@ import type { CareEvent } from "../../src/lib/events";
 
 async function openJournal(
   page: Page,
-  scenario?: "milk" | "awake" | "asleep" | "month" | "week" | "weight",
+  scenario?: "sessions" | "milk" | "awake" | "asleep" | "month" | "week" | "weight",
   now = Date.now(),
 ) {
   const child = {
@@ -55,7 +55,23 @@ async function openJournal(
   if (!latest || !oldest) throw new Error("Expected sample entries");
   oldest.notes = "";
   oldest.title = "Changed after a long walk around the neighbourhood";
-  if (scenario === "milk") {
+  if (scenario === "sessions") {
+    events.length = 0;
+    for (const [ago, amount] of [
+      [25, 40],
+      [5, 20],
+    ] as const) {
+      events.push({
+        ...diaper(ago),
+        kind: "food",
+        foodType: "formula",
+        amount,
+        unit: "mL",
+        notes: "",
+      });
+    }
+    events.push(diaper(15));
+  } else if (scenario === "milk") {
     events.length = 0;
     for (let i = 0; i < 7; i++) {
       const ago = 45 + i * 198;
@@ -878,4 +894,23 @@ test("measured milk follows sleep timing and mixed changes appear in both dot ro
   await expect(page.locator(".trend-caption")).toContainText("3.28 kg");
   await expect(page.locator(".trend-caption")).toContainText("51 cm");
   await page.screenshot({ path: testInfo.outputPath("milk-period.png"), animations: "disabled" });
+});
+
+test("milk sessions expand, split, regroup and switch to individual trends", async ({ page }) => {
+  const journal = await openJournal(page, "sessions");
+  await page.getByRole("button", { name: "Timeline", exact: true }).tap();
+  const session = page.getByRole("button", { name: /Feed session · 60 mL/ });
+  await session.tap();
+  await expect(page.getByRole("button", { name: /Edit Formula · 40 mL/ })).toBeVisible();
+  await page.getByRole("button", { name: "Split session here" }).tap();
+  await expect(session).toHaveCount(0);
+  expect(journal.edited()?.feedLink?.join).toBe(false);
+  await page.getByRole("button", { name: /Group with/ }).tap();
+  await expect(session).toBeVisible();
+  expect(journal.edited()?.feedLink?.join).toBe(true);
+  await page.getByRole("button", { name: "Trends" }).tap();
+  await expect(page.locator(".milk-point")).toHaveCount(1);
+  await page.getByRole("button", { name: "Individual feeds" }).tap();
+  await expect(page.locator(".milk-point")).toHaveCount(2);
+  journal.verify();
 });

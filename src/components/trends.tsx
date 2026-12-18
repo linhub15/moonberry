@@ -85,10 +85,12 @@ function MeasurementOverlay({
 }
 
 function CombinedPlot({
+  grouped,
   periods,
   days,
   cursor,
 }: {
+  grouped: boolean;
   periods: ReturnType<typeof chartPeriods>;
   days: Period[];
   cursor: number | null;
@@ -144,7 +146,7 @@ function CombinedPlot({
         )}
         {!!measured.length && (
           <span className="milk-key" style={{ color: laneColor("Food") }}>
-            {day ? "Milk · mL" : "Avg mL/feed"}
+            {day ? "Milk · mL" : grouped ? "Avg mL/session" : "Avg mL/feed"}
           </span>
         )}
         {!!measurements.length && (
@@ -230,7 +232,17 @@ function CombinedPlot({
   );
 }
 
-function Chart({ days, zone, now }: { days: Period[]; zone: string; now: number }) {
+function Chart({
+  days,
+  zone,
+  now,
+  grouped,
+}: {
+  grouped: boolean;
+  days: Period[];
+  zone: string;
+  now: number;
+}) {
   const periods = useMemo(() => chartPeriods(days), [days]);
   const count = periods.length;
   const daily = count > 1;
@@ -254,7 +266,7 @@ function Chart({ days, zone, now }: { days: Period[]; zone: string; now: number 
   const position = (t: number) => (100 * (t - from)) / (to - from);
   const date = (t: number) => localDate(t, zone).format("MMM D");
   const clock = (t: number) => localDate(t, zone).format("h:mm A");
-  const summary = useMemo(() => pattern(days), [days]);
+  const summary = useMemo(() => pattern(days, grouped), [days, grouped]);
   const hasMilk = periods.some((p) => p.milk !== null);
   const hasDiapers = rows.some((row) => row === "Pee" || row === "Poo" || row === "Dry");
   const points = useMemo(
@@ -334,7 +346,8 @@ function Chart({ days, zone, now }: { days: Period[]; zone: string; now: number 
     if (!daily) return details || "No entry at this time";
     if (!current.items.length) return "No entries in this period";
     const notes = [];
-    if (current.milk !== null) notes.push(mlLabel(current.milk) + " per feed");
+    if (current.milk !== null)
+      notes.push(mlLabel(current.milk) + (grouped ? " per feed session" : " per feed"));
     if (current.value("Sleep")) notes.push(duration(current.value("Sleep")) + " asleep");
     if (current.value("Weight")) notes.push(current.value("Weight") / 1000 + " kg");
     if (current.value("Height")) notes.push(current.value("Height") + " cm");
@@ -405,6 +418,7 @@ function Chart({ days, zone, now }: { days: Period[]; zone: string; now: number 
         </div>
         <div className="relative">
           <CombinedPlot
+            grouped={grouped}
             periods={periods}
             days={days}
             cursor={daily ? cursor : active ? time : null}
@@ -518,11 +532,12 @@ export function Trends({
   now: number;
   zone: string;
 }) {
+  const [grouped, setGrouped] = useState(true);
   const [days, setDays] = useState(1);
 
   const periods = useMemo(
-    () => trendPeriods(trendMarks(live, sleeps, now), now, zone, days),
-    [live, sleeps, now, zone, days],
+    () => trendPeriods(trendMarks(live, sleeps, now, grouped), now, zone, days),
+    [live, sleeps, now, zone, days, grouped],
   );
   return (
     <div className="grid min-w-0 gap-tight">
@@ -534,10 +549,32 @@ export function Trends({
           onChange={(option) => setDays(option.days)}
         />
       </div>
+      <div
+        role="group"
+        aria-label="Milk trends"
+        className="flex text-detail font-control text-muted"
+      >
+        {["Feed sessions", "Individual feeds"].map((label, i) => (
+          <Button
+            key={label}
+            className="min-h-touch flex-1 rounded-pill aria-pressed:bg-accent-soft aria-pressed:text-accent"
+            aria-pressed={grouped === (i === 0)}
+            onClick={() => setGrouped(i === 0)}
+          >
+            {label}
+          </Button>
+        ))}
+      </div>
       {!periods.some((p) => p.items.length) ? (
         <section className="card empty">No entries in this range.</section>
       ) : (
-        <Chart key={days} days={periods} zone={zone} now={now} />
+        <Chart
+          grouped={grouped}
+          key={days + String(grouped)}
+          days={periods}
+          zone={zone}
+          now={now}
+        />
       )}
     </div>
   );

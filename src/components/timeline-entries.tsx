@@ -1,7 +1,9 @@
 import { Button } from "@base-ui/react/button";
-import { memo, useMemo } from "react";
+import { ChevronDown } from "lucide-react";
+import { memo, useMemo, useState } from "react";
 
 import { detail, duration, previousIntervals, type CareEvent, type SleepView } from "#/lib/events";
+import { feedSessions } from "#/lib/feed-sessions";
 import { feedChanges } from "#/lib/insights";
 import { bottleLabel, entryContent, editorLabels, timelineLabels } from "#/lib/labels";
 import type { Pending } from "#/lib/local-store";
@@ -18,6 +20,7 @@ export const TimelineEntries = memo(function TimelineEntries({
   pending: pendingEntries,
   zone,
   onEdit,
+  onLink,
   onTag,
   onDiscard,
 }: {
@@ -28,6 +31,7 @@ export const TimelineEntries = memo(function TimelineEntries({
   sleepMap: ReadonlyMap<string, SleepView>;
   pending: Pending[];
   zone: string;
+  onLink: (event: CareEvent) => void;
   onEdit: (event: CareEvent) => void;
   onTag: (tag: string) => void;
   onDiscard: (id: string) => Promise<void>;
@@ -40,8 +44,29 @@ export const TimelineEntries = memo(function TimelineEntries({
     [pendingEntries],
   );
   const yesterday = localDay(today, zone).subtract(1, "day").format("YYYY-MM-DD");
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const { sessions, previous } = useMemo(
+    () => feedSessions(history, sleepMap),
+    [history, sleepMap],
+  );
+  const visible = entries.slice(0, limit);
+  const ids = new Set(visible.map((e) => e.id));
+  const groups = new Map<string, CareEvent[]>();
+  for (const e of visible) {
+    const session = sessions.get(e.id);
+    if (
+      session &&
+      session.first.id === e.id &&
+      session.portions.length > 1 &&
+      session.portions.every((p) => ids.has(p.id) && !pendingById.has(p.id))
+    ) {
+      for (const p of session.portions) groups.set(p.id, session.portions);
+    }
+  }
   const days = new Map<string, CareEvent[]>();
-  for (const entry of entries.slice(0, limit)) {
+  for (const entry of visible) {
+    const groupStart = groups.get(entry.id)?.[0];
+    if (groupStart && entry.id !== groupStart.id) continue;
     const day = local(entry.start).format("YYYY-MM-DD");
     const group = days.get(day);
     if (group) group.push(entry);
@@ -49,6 +74,8 @@ export const TimelineEntries = memo(function TimelineEntries({
   }
 
   function renderEntry(e: CareEvent) {
+    const prior = previous.get(e.id);
+    const joined = prior && sessions.get(prior.id) === sessions.get(e.id);
     const s = sleepMap.get(e.id);
     const interval = intervals.get(e.id);
     const delta = changes.get(e.id);
@@ -120,6 +147,14 @@ export const TimelineEntries = memo(function TimelineEntries({
               {delta !== undefined && ` · ${delta > 0 ? "+" : ""}${delta} mL vs last measured feed`}
             </p>
           )}
+          {prior && ids.has(prior.id) && (
+            <Button
+              className="text-button relative z-10 min-h-touch"
+              onClick={() => onLink({ ...e, feedLink: { previousId: prior.id, join: !joined } })}
+            >
+              {joined ? "Split session here" : "Group with " + time(prior.start) + " feed"}
+            </Button>
+          )}
           {e.tags.length > 0 && (
             <div className="tags flex flex-wrap gap-compact">
               {e.tags.map((t) => (
@@ -152,6 +187,35 @@ export const TimelineEntries = memo(function TimelineEntries({
     );
   }
 
+  function renderRow(e: CareEvent) {
+    const portions = groups.get(e.id);
+    if (!portions) return renderEntry(e);
+    const open = expanded === e.id;
+    const last = portions.at(-1)!;
+    return (
+      <div key={e.id}>
+        <div className="event-row relative grid items-center">
+          <span className="category-icon food justify-self-center">
+            <EntryIcon kind="food" size={17} />
+          </span>
+          <Button
+            className="event-open text-left text-body"
+            aria-expanded={open}
+            onClick={() => setExpanded(open ? null : e.id)}
+          >
+            <strong>Feed session · {Math.round(sessions.get(e.id)!.milk)} mL</strong>
+            <span className="flex items-center gap-compact text-detail text-muted">
+              {portions.length} portions · {duration(last.start - e.start)}{" "}
+              <ChevronDown size={16} className={open ? "rotate-180" : ""} />
+            </span>
+          </Button>
+          <time className="event-time whitespace-nowrap">{time(e.start)}</time>
+        </div>
+        {open && <div className="pl-stack">{portions.map(renderEntry)}</div>}
+      </div>
+    );
+  }
+
   return Array.from(days, ([day, rows]) => {
     const date = localDay(day, zone);
     const relative =
@@ -164,7 +228,7 @@ export const TimelineEntries = memo(function TimelineEntries({
         <h2 className="day-heading">
           <time dateTime={day}>{label}</time>
         </h2>
-        {rows.map(renderEntry)}
+        {rows.map(renderRow)}
       </section>
     );
   });
