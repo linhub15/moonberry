@@ -147,9 +147,36 @@ it("clips the line from the last earlier reading without adding a measurement", 
   const { line, points } = series(live);
   expect(line[0]).toEqual({ x: 0, value: 51 });
   expect(points).toMatchObject([{ x: 25, value: 52 }]);
-  expect(series(live.slice(0, 2)).line).toEqual([]);
+  expect(series(live).projection).toMatchObject({ x: 25, value: 52 });
+  expect(series(live.slice(0, 2))).toMatchObject({
+    line: [],
+    points: [],
+    projection: { x: 0, value: 50 },
+  });
+  expect(series([]).projection).toBeNull();
+  expect(series([{ ...live[2]!, start: now }]).projection).toBeNull();
   expect(series(live.slice(2)).line).toHaveLength(1);
 });
+
+it.each([7, 30, 90])(
+  "projects the latest weight across a %i-day chart without adding weigh-ins",
+  (days) => {
+    const events = [4, 5].map((amount, i) => ({
+      id: String(i),
+      kind: "weight",
+      unit: "kg",
+      amount,
+      start: now - (days === 90 ? 14 - i * 6 : 4 - i * 2) * 24 * hour,
+    })) as CareEvent[];
+    const periods = trendPeriods(trendMarks(events, [], now), now, zone, days);
+    const chart = chartPeriods(periods);
+    const { points, projection } = measurementSeries(chart, "Weight");
+    expect(projection).toMatchObject({ x: points.at(-1)!.x, value: 5000 });
+    expect(chart.at(-1)!.value("Weight")).toBe(0);
+    expect(pattern(periods).label).toContain("2 weigh-ins");
+    expect(measurementSeries(chart, "Height").projection).toBeNull();
+  },
+);
 
 function portion(minutes: number, changes: Partial<CareEvent> = {}) {
   return {

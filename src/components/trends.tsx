@@ -50,8 +50,9 @@ function MeasurementOverlay({
   series: ReturnType<typeof measurementSeries>;
   cursor: number | null;
 }) {
-  const { points, line } = series;
+  const { points, line, projection } = series;
   const values = line.map((p) => p.value);
+  if (projection) values.push(projection.value);
   const low = Math.min(...values);
   const high = Math.max(...values);
   const span = Math.max(high - low, high * 0.1);
@@ -59,17 +60,33 @@ function MeasurementOverlay({
   const y = (value: number) => center - ((shared ? 20 : 56) * (value - (low + high) / 2)) / span;
   return (
     <div className="measurement-line" data-measurement={lane} style={{ color: laneColor(lane) }}>
-      {line.length > 1 && (
+      {(line.length > 1 || projection) && (
         <svg viewBox="0 0 100 100" preserveAspectRatio="none">
-          <polyline
-            points={line.map((p) => p.x + "," + y(p.value)).join(" ")}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            strokeDasharray={lane === "Height" ? "2 3" : "5 4"}
-            strokeOpacity="0.65"
-            vectorEffect="non-scaling-stroke"
-          />
+          {projection && (
+            <line
+              x1={projection.x}
+              x2="100"
+              y1={y(projection.value)}
+              y2={y(projection.value)}
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeDasharray="1 4"
+              strokeLinecap="round"
+              strokeOpacity="0.5"
+              vectorEffect="non-scaling-stroke"
+            />
+          )}
+          {line.length > 1 && (
+            <polyline
+              points={line.map((p) => p.x + "," + y(p.value)).join(" ")}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeDasharray={lane === "Height" ? "2 3" : "5 4"}
+              strokeOpacity="0.65"
+              vectorEffect="non-scaling-stroke"
+            />
+          )}
         </svg>
       )}
       {points.map((p) => (
@@ -85,28 +102,20 @@ function MeasurementOverlay({
 }
 
 function CombinedPlot({
+  measurements,
   grouped,
   periods,
   days,
   cursor,
 }: {
   grouped: boolean;
+  measurements: { lane: "Weight" | "Height"; series: ReturnType<typeof measurementSeries> }[];
   periods: ReturnType<typeof chartPeriods>;
   days: Period[];
   cursor: number | null;
 }) {
   const day = days.length === 1;
   const series = useMemo(() => milkSeries(periods), [periods]);
-  const measurements = useMemo(
-    () =>
-      (["Weight", "Height"] as const)
-        .map((lane) => ({
-          lane,
-          series: measurementSeries(periods, lane),
-        }))
-        .filter(({ series }) => series.points.length),
-    [periods],
-  );
   const measured = series.filter((p) => p.ml !== null);
   const labels = new Set<string>();
   let lastLabel = Infinity;
@@ -244,6 +253,16 @@ function Chart({
   now: number;
 }) {
   const periods = useMemo(() => chartPeriods(days), [days]);
+  const measurements = useMemo(
+    () =>
+      (["Weight", "Height"] as const)
+        .map((lane) => ({
+          lane,
+          series: measurementSeries(periods, lane),
+        }))
+        .filter(({ series }) => series.points.length || series.projection),
+    [periods],
+  );
   const count = periods.length;
   const daily = count > 1;
   const size = days.length / count;
@@ -343,9 +362,16 @@ function Chart({
     : clock(time);
   function caption() {
     if (!active) return summary.label;
-    if (!daily) return details || "No entry at this time";
-    if (!current.items.length) return "No entries in this period";
     const notes = [];
+    for (const { lane, series } of measurements) {
+      const projected = series.projection;
+      if (projected && (daily ? index : time) > projected.time) {
+        const value = lane === "Weight" ? projected.value / 1000 + " kg" : projected.value + " cm";
+        notes.push(value + " (projected)");
+      }
+    }
+    if (!daily) return [details, ...notes].filter(Boolean).join(" · ") || "No entry at this time";
+    if (!current.items.length) return notes.join(" · ") || "No entries in this period";
     if (current.milk !== null)
       notes.push(mlLabel(current.milk) + (grouped ? " per feed session" : " per feed"));
     if (current.value("Sleep")) notes.push(duration(current.value("Sleep")) + " asleep");
@@ -418,6 +444,7 @@ function Chart({
         </div>
         <div className="relative">
           <CombinedPlot
+            measurements={measurements}
             grouped={grouped}
             periods={periods}
             days={days}
@@ -488,9 +515,7 @@ function Chart({
             <input
               type="range"
               aria-label={size > 1 ? "Selected period" : daily ? "Selected day" : "Selected time"}
-              aria-valuetext={
-                active ? selected + " " + (daily ? caption() : details) : "Range summary"
-              }
+              aria-valuetext={active ? selected + " " + caption() : "Range summary"}
               min={0}
               max={daily ? count - 1 : points.length - 1}
               value={daily ? index : points.findIndex((t) => t >= time)}
@@ -565,7 +590,7 @@ export function Trends({
           </Button>
         ))}
       </div>
-      {!periods.some((p) => p.items.length) ? (
+      {!periods.some((p) => p.items.length || p.previous.size) ? (
         <section className="card empty">No entries in this range.</section>
       ) : (
         <Chart

@@ -197,10 +197,13 @@ export function measurementSeries(
   const first = points[0];
   const { from, previous } = periods[0]!;
   const prior = previous.get(lane);
-  if (!first || !prior || first.x === 0) return { points, line: points };
+  const latest =
+    points.at(-1) ?? (prior && { x: 0, value: prior.value, time: day ? prior.start : -1 });
+  const projection = latest && latest.x < 100 ? latest : null;
+  if (!first || !prior || first.x === 0) return { points, line: points, projection };
   const fraction = (from - prior.start) / (first.start - prior.start);
   const edge = { x: 0, value: prior.value + fraction * (first.value - prior.value) };
-  return { points, line: [edge, ...points] };
+  return { points, line: [edge, ...points], projection };
 }
 
 export function milkSeries(periods: ReturnType<typeof chartPeriods>) {
@@ -238,6 +241,17 @@ export function pattern(periods: TrendPeriod[], grouped = false) {
   const from = periods[0]!.from;
   const to = periods.at(-1)!.to;
   const items = periods.flatMap((p, i) => p.items.filter((m) => !i || m.start >= p.from));
+  if (!items.length && periods[0]!.previous.size) {
+    const previous = periods[0]!.previous;
+    const weight = previous.get("Weight");
+    const height = previous.get("Height");
+    return {
+      value: [weight && weight.value / 1000 + " kg", height && height.value + " cm"]
+        .filter(Boolean)
+        .join(" · "),
+      label: "Projected from the last measurements",
+    };
+  }
   const feeds = items.filter((m) => m.lanes.includes("Food"));
   const sleeps = items.filter((m) => m.lanes.includes("Sleep"));
   const diapers = items.filter((m) =>

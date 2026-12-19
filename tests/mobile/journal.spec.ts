@@ -861,6 +861,7 @@ test("measured milk follows sleep timing and mixed changes appear in both dot ro
   await expect(page.locator(".milk-point")).toHaveCount(7);
   for (const lane of ["Weight", "Height"]) {
     const overlay = page.locator(`.measurement-line[data-measurement="${lane}"]`);
+    await expect(overlay.locator("line")).toHaveAttribute("x2", "100");
     await expect(overlay.locator(".measurement-point")).toHaveCount(1);
     await expect(overlay.locator("polyline")).toHaveAttribute("points", /^0,\S+ \S+$/);
   }
