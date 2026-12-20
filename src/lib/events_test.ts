@@ -10,6 +10,7 @@ import {
   previousIntervals,
   sleepViews,
   summarize,
+  updatedWakeEvidence,
   validateDraft,
   weightGrams,
 } from "./events";
@@ -77,6 +78,35 @@ describe("sleep reconciliation", () => {
       end: null,
       incomplete: true,
     });
+  });
+  it.each([
+    entry("food", 60, { deleted: true }),
+    entry("food", 60, { fedAsleep: true }),
+    entry("food", -10, { previousStarts: [base + 60 * 60000] }),
+  ])("keeps a backdated timer running after an earlier feeding correction %#", (food) => {
+    const sleep = entry("sleep", 0, { createdAt: base + 90 * 60000 });
+    expect(sleepViews([sleep, food])[0]).toMatchObject({ end: null, incomplete: false });
+  });
+  it.each([{ deleted: true }, { fedAsleep: true }])(
+    "only marks sleeps recorded before a feeding correction incomplete %#",
+    (change) => {
+      const feed = entry("food", 60);
+      const corrected = { ...feed, ...change, updatedAt: base + 70 * 60000 };
+      corrected.removedWakeEvidence = updatedWakeEvidence(feed, corrected, corrected.updatedAt);
+      const sleep = entry("sleep", 0, { createdAt: base + 90 * 60000 });
+      expect(sleepViews([sleep, corrected])[0]).toMatchObject({ end: null, incomplete: false });
+      expect(sleepViews([entry("sleep", 0), corrected])[0]?.incomplete).toBe(true);
+    },
+  );
+  it("keeps the original correction time across subsequent feeding edits", () => {
+    const feed = entry("food", 60);
+    const moved = { ...feed, start: base - 60000, updatedAt: base + 70 * 60000 };
+    moved.removedWakeEvidence = updatedWakeEvidence(feed, moved, moved.updatedAt);
+    const edited = { ...moved, notes: "Corrected amount", updatedAt: base + 100 * 60000 };
+    edited.removedWakeEvidence = updatedWakeEvidence(moved, edited, edited.updatedAt);
+    const sleep = entry("sleep", 0, { createdAt: base + 90 * 60000 });
+    expect(sleepViews([sleep, edited])[0]).toMatchObject({ end: null, incomplete: false });
+    expect(sleepViews([entry("sleep", 0), edited])[0]?.incomplete).toBe(true);
   });
   it("recalculates from remaining evidence", () => {
     const next = entry("food", 90);

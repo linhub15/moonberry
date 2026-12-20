@@ -55,6 +55,7 @@ export interface CareEvent {
   feedLink?: { previousId: string; join: boolean };
   wasWakeEvidence: boolean;
   previousStarts?: number[];
+  removedWakeEvidence?: { start: number; removedAt: number }[];
 }
 export function readStoredEvent(
   event: CareEvent | (Omit<CareEvent, "kind"> & { kind: "burp" }),
@@ -64,7 +65,13 @@ export function readStoredEvent(
 }
 export type EventDraft = Omit<
   CareEvent,
-  "userId" | "createdAt" | "updatedAt" | "revision" | "editedBy" | "wasWakeEvidence"
+  | "userId"
+  | "createdAt"
+  | "updatedAt"
+  | "revision"
+  | "editedBy"
+  | "wasWakeEvidence"
+  | "removedWakeEvidence"
 >;
 export interface SleepView {
   event: CareEvent;
@@ -73,6 +80,28 @@ export interface SleepView {
   source: CareEvent | null;
   incomplete: boolean;
 }
+function removedEvidenceFor(food: CareEvent) {
+  if (food.removedWakeEvidence) return food.removedWakeEvidence;
+  const starts = [...(food.previousStarts ?? [])];
+  if (food.wasWakeEvidence && (food.deleted || food.fedAsleep)) starts.push(food.start);
+  return starts.map((start) => ({ start, removedAt: food.updatedAt }));
+}
+
+export function updatedWakeEvidence(previous: CareEvent | null, draft: EventDraft, now: number) {
+  if (previous?.kind !== "food") return [];
+  const history = removedEvidenceFor(previous);
+  if (
+    previous.deleted ||
+    previous.fedAsleep ||
+    (!draft.deleted && !draft.fedAsleep && draft.start === previous.start)
+  )
+    return history;
+  return [
+    ...history.filter((item) => item.start !== previous.start),
+    { start: previous.start, removedAt: now },
+  ];
+}
+
 export function sleepViews(events: CareEvent[]): SleepView[] {
   const sleeps = events
     .filter((e) => !e.deleted && e.kind === "sleep")
@@ -80,7 +109,7 @@ export function sleepViews(events: CareEvent[]): SleepView[] {
   const foods = events
     .filter((e) => e.kind === "food")
     .sort((a, b) => a.start - b.start || a.id.localeCompare(b.id));
-  const previousEvidence = foods.flatMap((e) => e.previousStarts ?? []).sort((a, b) => a - b);
+  const previousEvidence = foods.flatMap(removedEvidenceFor).sort((a, b) => a.start - b.start);
   let evidenceIndex = 0;
   let foodIndex = 0;
   return sleeps.map((event, i) => {
@@ -91,9 +120,10 @@ export function sleepViews(events: CareEvent[]): SleepView[] {
     let removedEvidence = false;
     while (evidenceIndex < previousEvidence.length) {
       const previous = previousEvidence[evidenceIndex];
-      if (previous === undefined || previous >= boundary) break;
+      if (!previous || previous.start >= boundary) break;
       evidenceIndex++;
-      if (previous >= event.start) removedEvidence = true;
+      if (previous.start >= event.start && !(previous.removedAt < event.createdAt))
+        removedEvidence = true;
     }
     while (foodIndex < foods.length) {
       const food = foods[foodIndex];
@@ -101,7 +131,6 @@ export function sleepViews(events: CareEvent[]): SleepView[] {
       foodIndex++;
       if (food.start < event.start) continue;
       if (!source && !food.deleted && !food.fedAsleep) source = food;
-      if (food.wasWakeEvidence && (food.deleted || food.fedAsleep)) removedEvidence = true;
     }
     if (source) return { event, end: source.start, estimated: true, source, incomplete: false };
     return {

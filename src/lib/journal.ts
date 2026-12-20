@@ -1,7 +1,13 @@
 import "@tanstack/react-start/server-only";
 import { env } from "cloudflare:workers";
 
-import { overlappingSleep, readStoredEvent, validateDraft, type CareEvent } from "./events";
+import {
+  overlappingSleep,
+  readStoredEvent,
+  updatedWakeEvidence,
+  validateDraft,
+  type CareEvent,
+} from "./events";
 import { warnSlowQuery } from "./query-timing";
 import { notify } from "./realtime";
 import { reply as response } from "./reply";
@@ -58,6 +64,8 @@ export async function saveEvent(
     revision: expected + 1,
     wasWakeEvidence:
       previous?.wasWakeEvidence === true || (draft.kind === "food" && !draft.fedAsleep),
+    removedWakeEvidence:
+      draft.kind === "food" ? updatedWakeEvidence(previous, draft, now) : undefined,
     previousStarts:
       previous?.kind === "food" && previous.wasWakeEvidence && previous.start !== draft.start
         ? [...new Set([...(previous.previousStarts ?? []), previous.start])]
