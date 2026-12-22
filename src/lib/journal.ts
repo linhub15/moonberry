@@ -96,7 +96,7 @@ export async function saveEvent(
   const write =
     expected === 0
       ? await env.DB.prepare(
-          "INSERT OR IGNORE INTO journal_events(child_id,id,document,revision,deleted) SELECT ?,?,?,?,? WHERE ? IS NULL OR (SELECT COALESCE(MAX(seq),0) FROM journal_changes WHERE child_id=?) = ?",
+          "INSERT OR IGNORE INTO journal_events(child_id,id,document,revision,deleted) SELECT ?,?,?,?,? WHERE (? IS NULL OR (SELECT COALESCE(MAX(seq),0) FROM journal_changes WHERE child_id=?) = ?) AND EXISTS(SELECT 1 FROM members WHERE user_id=? AND household_id=? AND role!='viewer')",
         )
           .bind(
             who.childId,
@@ -107,10 +107,12 @@ export async function saveEvent(
             sleepSequence,
             who.childId,
             sleepSequence,
+            who.user_id,
+            who.household_id,
           )
           .run()
       : await env.DB.prepare(
-          "UPDATE journal_events SET document = ?, revision = ?, deleted = ? WHERE child_id=? AND id = ? AND revision = ? AND (? IS NULL OR (SELECT COALESCE(MAX(seq),0) FROM journal_changes WHERE child_id=?) = ?)",
+          "UPDATE journal_events SET document = ?, revision = ?, deleted = ? WHERE child_id=? AND id = ? AND revision = ? AND (? IS NULL OR (SELECT COALESCE(MAX(seq),0) FROM journal_changes WHERE child_id=?) = ?) AND EXISTS(SELECT 1 FROM members WHERE user_id=? AND household_id=? AND role!='viewer')",
         )
           .bind(
             JSON.stringify(event),
@@ -122,6 +124,8 @@ export async function saveEvent(
             sleepSequence,
             who.childId,
             sleepSequence,
+            who.user_id,
+            who.household_id,
           )
           .run();
   warnSlowQuery("write", write.meta);

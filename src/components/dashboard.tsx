@@ -70,7 +70,7 @@ export function Dashboard({
   setTimeframe: (value: Timeframe) => void;
   openTimeline: (kind: Kind) => void;
   syncing: boolean;
-  onSleep: () => void;
+  onSleep: (() => void) | undefined;
   children: ReactNode;
 }) {
   const { active, latestSleep, lastFood, lastDiaper, lastHeight, lastWeight, priorWeight } =
@@ -107,14 +107,16 @@ export function Dashboard({
                   : "Start a timer for the next nap."}
           </p>
         </div>
-        <Button
-          className="mt-gutter flex min-h-touch items-center gap-inline rounded-pill bg-white px-4.5 text-detail font-control text-banner-action phone:mt-stack short:mt-inline"
-          disabled={syncing}
-          onClick={onSleep}
-        >
-          {active ? homeLabels.wokeUp : homeLabels.fellAsleep}
-          {active ? <Sun size={17} /> : <EntryIcon kind="sleep" size={17} />}
-        </Button>
+        {onSleep && (
+          <Button
+            className="mt-gutter flex min-h-touch items-center gap-inline rounded-pill bg-white px-4.5 text-detail font-control text-banner-action phone:mt-stack short:mt-inline"
+            disabled={syncing}
+            onClick={onSleep}
+          >
+            {active ? homeLabels.wokeUp : homeLabels.fellAsleep}
+            {active ? <Sun size={17} /> : <EntryIcon kind="sleep" size={17} />}
+          </Button>
+        )}
       </section>
       <div className="mt-tight flex min-h-touch items-center justify-between pl-tight text-meta font-control text-muted">
         <h2 className="text-meta font-control">

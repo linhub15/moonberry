@@ -62,15 +62,18 @@ function Login() {
       setNotice("Password saved. Sign in with your email and new password.");
       return;
     }
-    if (joining) {
-      await familyAction("accept", { token, ...Object.fromEntries(form) });
-      clearToken();
-    }
+    const invitation = { token, ...Object.fromEntries(form) };
+    const rejoin = joining && (await familyAction("accept", invitation)).signIn;
+    if (joining && !rejoin) clearToken();
     const result = username.includes("@")
       ? await authClient.signIn.email({ email: username.toLowerCase(), password })
       : await authClient.signIn.username({ username: username.toLowerCase(), password });
     if (result.error) setError("Could not sign in. Check your credentials or try again shortly.");
     else {
+      if (rejoin) {
+        await familyAction("accept", { ...invitation, rejoin: true });
+        clearToken();
+      }
       const next = new URLSearchParams(window.location.search).get("next");
       window.location.replace(
         next?.startsWith("/authorize?") ||
@@ -105,7 +108,9 @@ function Login() {
         <p className="mt-stack mb-5 text-detail text-muted">
           {requesting
             ? "Enter your account email to receive a private link."
-            : "One journal per child. Entries are private to your household."}
+            : joining
+              ? "Returning caregivers should use their existing username and password."
+              : "One journal per child. Entries are private to your household."}
         </p>
         <form
           key={reset ? "reset" : requesting ? "request" : joining ? "join" : "login"}

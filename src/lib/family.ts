@@ -29,9 +29,7 @@ export async function parent(request: Request, includeCacheKey = false) {
 
 export async function memberFor(userId: string) {
   const member = await env.DB.prepare(`SELECT user_id,role,label,timezone,household_id,
- (SELECT label FROM members p WHERE p.household_id=members.household_id AND p.role='owner') AS owner,
- (SELECT label FROM members p WHERE p.household_id=members.household_id AND p.role='partner') AS partner,
- CASE WHEN expires>? THEN invite_email END AS invited
+ invite_role, CASE WHEN role='owner' AND expires>? THEN invite_email END AS invited
  FROM members JOIN households ON households.id=members.household_id
  WHERE user_id=?`)
     .bind(Date.now(), userId)
@@ -41,8 +39,7 @@ export async function memberFor(userId: string) {
       label: string;
       timezone: string | null;
       household_id: string;
-      owner: string;
-      partner: string | null;
+      invite_role: string;
       invited: string | null;
     }>();
   if (!member) return null;
@@ -51,5 +48,10 @@ export async function memberFor(userId: string) {
   )
     .bind(member.household_id)
     .all<Child>();
-  return { ...member, children };
+  const { results: caregivers } = await env.DB.prepare(
+    "SELECT user_id,label,role FROM members WHERE household_id=? ORDER BY role='owner' DESC,rowid",
+  )
+    .bind(member.household_id)
+    .all<{ user_id: string; label: string; role: string }>();
+  return { ...member, children, caregivers };
 }

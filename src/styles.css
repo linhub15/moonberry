@@ -352,6 +352,9 @@
     border: 1px solid var(--color-line);
     box-shadow: var(--shadow-nav);
   }
+  .bottom-nav:not(:has(.add-trigger))::before {
+    width: calc((100% - 4 * var(--nav-spacing)) / 3);
+  }
   .bottom-nav::before {
     content: "";
     position: absolute;
@@ -424,6 +427,7 @@
   label {
     @apply grid min-w-0 gap-inline text-detail font-control;
   }
+  select,
   input,
   textarea,
   .dropdown,

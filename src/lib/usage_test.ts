@@ -23,12 +23,16 @@ vi.mock("./auth", () => ({
 vi.mock("cloudflare:workers", () => ({
   env: {
     BETTER_AUTH_SECRET: "test",
+    BETTER_AUTH_URL: "http://localhost",
     DB: {
       batch: (queries: { all: () => unknown }[]) => queries.map((q) => q.all()),
       prepare: (sql: string) => ({
         bind: (...values: SQLInputValue[]) => ({
           first: () => db.prepare(sql).get(...values),
-          all: () => ({ results: db.prepare(sql).all(...values) }),
+          all: () =>
+            sql.trimStart().startsWith("SELECT")
+              ? { results: db.prepare(sql).all(...values) }
+              : { meta: db.prepare(sql).run(...values) },
           run: () => ({ meta: db.prepare(sql).run(...values) }),
         }),
       }),
@@ -185,4 +189,70 @@ it("keeps storage failures separate from invalid input and omits sensitive detai
   } finally {
     warn.mockRestore();
   }
+});
+
+it("limits membership to four and applies permission changes to signed-in caregivers", async () => {
+  const post = (action: string, fields: Record<string, string> = {}, userId = "admin") =>
+    routeHandlers(family).POST({
+      request: new Request("http://localhost/api/family", {
+        method: "POST",
+        headers: { Origin: "http://localhost", "test-user": userId },
+        body: JSON.stringify({ action, userId, ...fields }),
+      }),
+    });
+  async function invitation(username: string, role: string) {
+    db.exec("UPDATE households SET issued=NULL");
+    const email = username + "@example.com";
+    const invite = await post("invite", { role, email });
+    expect(invite.status).toBe(200);
+    const token = new URL((await invite.json()).link).hash.slice(1);
+    const fields = { username, email, password: "test-password", token, role: "owner" };
+    return fields;
+  }
+  async function join(username: string, role: string) {
+    const fields = await invitation(username, role);
+    expect((await post("accept", fields)).status).toBe(200);
+    expect((await post("accept", fields)).status).toBe(400);
+    return String(db.prepare("SELECT id FROM user WHERE username=?").get(username)?.id);
+  }
+  const target = await join("helper", "viewer");
+  await join("second", "editor");
+  await join("third", "viewer");
+  db.exec("UPDATE households SET issued=NULL");
+  expect((await post("invite", { email: "extra@example.com", role: "viewer" })).status).toBe(429);
+  const headers = {
+    Origin: "http://localhost",
+    "test-user": target,
+    "X-Moonberry-User": target,
+    "X-Moonberry-Child": "original",
+  };
+  const save = () =>
+    handlers.POST({
+      request: new Request("http://localhost/api/events", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          event: { ...entry, id: crypto.randomUUID(), mutationId: crypto.randomUUID() },
+          expectedRevision: 0,
+        }),
+      }),
+    });
+  const read = () =>
+    handlers.GET({ request: new Request("http://localhost/api/events", { headers }) });
+  expect((await read()).status).toBe(200);
+  expect((await save()).status).toBe(403);
+  expect((await post("access", { target, role: "editor" }, target)).status).toBe(403);
+  expect((await post("access", { target, role: "owner" })).status).toBe(400);
+  expect((await post("access", { target, role: "editor" })).status).toBe(200);
+  expect((await save()).status).toBe(200);
+  expect((await post("addChild", { child: "New" }, target)).status).toBe(403);
+  expect((await post("remove", { target: "admin" })).status).toBe(409);
+  expect((await post("remove", { target })).status).toBe(200);
+  expect((await read()).status).toBe(401);
+  const fields = await invitation("helper", "viewer");
+  expect(await (await post("accept", fields)).json()).toEqual({ signIn: true });
+  const rejoin = { ...fields, rejoin: "yes" };
+  expect((await post("accept", rejoin)).status).toBe(400);
+  expect((await post("accept", rejoin, target)).status).toBe(200);
+  expect((await save()).status).toBe(403);
 });

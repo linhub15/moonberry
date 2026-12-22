@@ -14,10 +14,10 @@ async function session(request: Request) {
   const session = await auth.api.getSession({ headers: request.headers });
   if (session?.user.id !== expected) return null;
   const member = await env.DB.prepare(
-    "SELECT m.household_id,m.label FROM members m JOIN children c ON c.household_id=m.household_id WHERE m.user_id=? AND c.id=?",
+    "SELECT m.household_id,m.label,m.role FROM members m JOIN children c ON c.household_id=m.household_id WHERE m.user_id=? AND c.id=?",
   )
     .bind(expected, childId)
-    .first<{ household_id: string; label: string }>();
+    .first<{ household_id: string; label: string; role: string }>();
   return member ? { ...member, user_id: expected, childId } : null;
 }
 export const Route = createFileRoute("/api/events")({
@@ -70,6 +70,7 @@ export const Route = createFileRoute("/api/events")({
       POST: async ({ request }) => {
         const who = await session(request);
         if (!who) return response({ error: "Please sign in" }, 401);
+        if (who.role === "viewer") return response({ error: "Read-only access." }, 403);
         if (request.headers.get("Origin") !== new URL(request.url).origin)
           return response({ error: "Invalid origin" }, 403);
         if (Number(request.headers.get("content-length") || 0) > 20000)

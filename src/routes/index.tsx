@@ -259,7 +259,8 @@ function ChildJournal({
     timeframe.days,
   );
   const { last24 } = stats;
-  const guide = (
+  const writable = member.role !== "viewer";
+  const guide = (age || member.role === "owner" || member.role === "partner") && (
     <AgeGuide
       age={age}
       edit={() => setSettings({ childId: child.id })}
@@ -446,11 +447,15 @@ function ChildJournal({
             setTimeframe={setTimeframe}
             openTimeline={openTimeline}
             syncing={journal.syncing}
-            onSleep={() => {
-              if (history.active)
-                setEditor({ ...history.active.event, end: Date.now(), endTimezone: zone });
-              else create("sleep");
-            }}
+            onSleep={
+              !writable
+                ? undefined
+                : () => {
+                    if (history.active)
+                      setEditor({ ...history.active.event, end: Date.now(), endTimezone: zone });
+                    else create("sleep");
+                  }
+            }
           >
             {guide}
           </Dashboard>
@@ -513,7 +518,9 @@ function ChildJournal({
                   <p>
                     {extraFilters
                       ? "Try a different search or clear a filter."
-                      : "Use the + button to add an entry."}
+                      : !writable
+                        ? "No entries yet."
+                        : "Use the + button to add an entry."}
                   </p>
                 </div>
               ) : (
@@ -528,7 +535,7 @@ function ChildJournal({
                   onLink={(event) =>
                     void journal.save(event).catch((error: Error) => setNotice(error.message))
                   }
-                  onEdit={setEditor}
+                  onEdit={writable ? setEditor : undefined}
                   onTag={selectTag}
                   onDiscard={journal.discard}
                 />
@@ -571,18 +578,20 @@ function ChildJournal({
         >
           <ChartNoAxesCombined />
         </Button>
-        <Button
-          className="add-trigger"
-          aria-label={navigation.addEntry}
-          aria-haspopup="dialog"
-          aria-expanded={menu}
-          title={navigation.addEntry}
-          onClick={() => setMenu(true)}
-        >
-          <Plus />
-        </Button>
+        {writable && (
+          <Button
+            className="add-trigger"
+            aria-label={navigation.addEntry}
+            aria-haspopup="dialog"
+            aria-expanded={menu}
+            title={navigation.addEntry}
+            onClick={() => setMenu(true)}
+          >
+            <Plus />
+          </Button>
+        )}
       </nav>
-      {menu && (
+      {writable && menu && (
         <Sheet title={navigation.addEntry} close={() => setMenu(false)} dismissible>
           <div className="add-list mt-gutter grid gap-0.75">
             {kinds.map((k) => (
@@ -611,7 +620,7 @@ function ChildJournal({
           </option>
         ))}
       </datalist>
-      {editor && (
+      {writable && editor && (
         <EntryEditor
           zone={zone}
           birthdate={child.birthdate}

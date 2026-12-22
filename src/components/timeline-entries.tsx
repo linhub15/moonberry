@@ -32,7 +32,7 @@ export const TimelineEntries = memo(function TimelineEntries({
   pending: Pending[];
   zone: string;
   onLink: (event: CareEvent) => void;
-  onEdit: (event: CareEvent) => void;
+  onEdit: ((event: CareEvent) => void) | undefined;
   onTag: (tag: string) => void;
   onDiscard: (id: string) => Promise<void>;
 }) {
@@ -120,11 +120,12 @@ export const TimelineEntries = memo(function TimelineEntries({
         </span>
         <Button
           className="event-open text-left text-body"
-          onClick={() => onEdit(e)}
+          disabled={!onEdit}
+          onClick={() => onEdit?.(e)}
           aria-describedby={summary ? `summary-${e.id}` : undefined}
         >
           <strong className="block">
-            <span className="sr-only">{editorLabels.edit} </span>
+            {onEdit && <span className="sr-only">{editorLabels.edit} </span>}
             {heading}
           </strong>
           <span className="sr-only">
@@ -139,7 +140,7 @@ export const TimelineEntries = memo(function TimelineEntries({
           {e.notes && <p className="text-detail text-ink">{e.notes}</p>}
           {summary && <p id={`summary-${e.id}`}>{summary}</p>}
           {s?.estimated && (
-            <p className="estimate">Wake-up estimated from feeding. Tap to adjust.</p>
+            <p className="estimate">Wake-up estimated from feeding.{onEdit && " Tap to adjust."}</p>
           )}
           {interval !== undefined && (e.kind === "food" || e.kind === "diaper") && (
             <p>
@@ -147,7 +148,7 @@ export const TimelineEntries = memo(function TimelineEntries({
               {delta !== undefined && ` · ${delta > 0 ? "+" : ""}${delta} mL vs last measured feed`}
             </p>
           )}
-          {prior && ids.has(prior.id) && (
+          {onEdit && prior && ids.has(prior.id) && (
             <Button
               className="text-button relative z-10 min-h-touch"
               onClick={() => onLink({ ...e, feedLink: { previousId: prior.id, join: !joined } })}

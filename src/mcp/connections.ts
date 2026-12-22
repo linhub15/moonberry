@@ -76,7 +76,7 @@ export async function connections(req: Request, env: Bindings) {
         <form method="post" action="/authorize"><input type="hidden" name="handle" value="${escapeHtml(handle)}">
         <input type="hidden" name="timezone"><small>Local time zone · <span id="zone">Use journal history</span></small>
         <label>Journal <select name="child">${who.children.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join("")}</select></label>
-        ${!auth.scope.length || auth.scope.includes("journal:write") ? '<label><input type="checkbox" name="write"> Allow direct writes. This app can add and edit entries immediately without asking again in Moonberry.</label>' : ""}
+        ${who.role !== "viewer" && (!auth.scope.length || auth.scope.includes("journal:write")) ? '<label><input type="checkbox" name="write"> Allow direct writes. This app can add and edit entries immediately without asking again in Moonberry.</label>' : ""}
         <button name="deny">Cancel</button> <button class="primary" name="allow">Connect</button></form>`,
           headers,
         );
@@ -90,7 +90,11 @@ export async function connections(req: Request, env: Bindings) {
       if (!selected) return new Response(null, { status: 403 });
       const { request, headers } = await oauth.approveConsent(req, handle);
       const scope = ["journal:read"];
-      if (form.has("write") && (!request.scope.length || request.scope.includes("journal:write")))
+      if (
+        who.role !== "viewer" &&
+        form.has("write") &&
+        (!request.scope.length || request.scope.includes("journal:write"))
+      )
         scope.push("journal:write");
       const props = {
         childId: selected.id,
@@ -143,7 +147,7 @@ export async function connections(req: Request, env: Bindings) {
           (
             g,
           ) => `<form method="post"><strong>${escapeHtml(g.metadata.name)}</strong> · ${escapeHtml(child(g.metadata.childId)?.name ?? "Unavailable")}<br>
-    ${g.scope.includes("journal:write") ? "Read and write directly" : "Read only"}<br><button name="revoke" value="${escapeHtml(g.id)}">Disconnect</button></form>`,
+    ${who.role !== "viewer" && g.scope.includes("journal:write") ? "Read and write directly" : "Read only"}<br><button name="revoke" value="${escapeHtml(g.id)}">Disconnect</button></form>`,
         )
         .join("") || "<p>No connected apps.</p>"
     }

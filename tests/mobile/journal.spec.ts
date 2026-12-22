@@ -8,6 +8,7 @@ async function openJournal(
   page: Page,
   scenario?: "sessions" | "milk" | "awake" | "asleep" | "month" | "week" | "weight",
   now = Date.now(),
+  role = "owner",
 ) {
   const child = {
     id: "baby",
@@ -227,7 +228,11 @@ async function openJournal(
             cacheKey: btoa("m".repeat(32)),
             user_id: user.id,
             label: user.name,
-            role: "owner",
+            role,
+            caregivers: [
+              { user_id: user.id, label: user.name, role },
+              { user_id: "sam", label: "Sam", role: role === "owner" ? "viewer" : "owner" },
+            ],
             children: [child],
             timezone,
           },
@@ -914,4 +919,25 @@ test("milk sessions expand, split, regroup and switch to individual trends", asy
   await page.getByRole("button", { name: "Individual feeds" }).tap();
   await expect(page.locator(".milk-point")).toHaveCount(2);
   journal.verify();
+});
+
+test("household shows permissions and confirms removal", async ({ page }, testInfo) => {
+  await openJournal(page);
+  await page.getByRole("button", { name: "Settings", exact: true }).tap();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("button", { name: /Household/ }).tap();
+  await expect(sheet.getByLabel("Journal access")).toHaveValue("viewer");
+  await page.screenshot({ path: testInfo.outputPath("household.png") });
+  await sheet.getByRole("button", { name: /Sam/ }).tap();
+  await sheet.getByLabel("Journal access").selectOption("editor");
+  await sheet.getByRole("button", { name: "Remove caregiver" }).tap();
+  await expect(sheet.getByRole("button", { name: "Confirm removal" })).toBeVisible();
+  await sheet.getByRole("button", { name: "Cancel", exact: true }).tap();
+  await expect(sheet.getByLabel("Journal access")).toHaveValue("viewer");
+});
+test("viewer can browse without write controls", async ({ page }) => {
+  await openJournal(page, undefined, Date.now(), "viewer");
+  await expect(page.locator(".add-trigger, .sleep-banner button")).toHaveCount(0);
+  await page.locator(".snapshot.diaper").tap();
+  await expect(page.locator(".event-open").first()).toBeDisabled();
 });

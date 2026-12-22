@@ -76,7 +76,7 @@ export async function serve(request: Request, auth: OAuthResourceAuth, access: A
   const childName = child.name,
     caregiver = member.label,
     userId = member.user_id;
-  const canWrite = auth.scope.includes("journal:write");
+  const canWrite = member.role !== "viewer" && auth.scope.includes("journal:write");
   if (!(await active(access, userId, canWrite))) return new Response(null, { status: 401 });
   const server = new McpServer(
     { name: "moonberry", version: "1.2.0" },

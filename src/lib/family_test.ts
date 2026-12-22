@@ -27,9 +27,9 @@ beforeEach(() => {
   db = new DatabaseSync(":memory:");
   db.exec(`
     CREATE TABLE members(user_id,household_id,role,label,timezone);
-    CREATE TABLE households(id,expires,invite_email);
+    CREATE TABLE households(id,expires,invite_email,invite_role);
     CREATE TABLE children(id,household_id,name,birthdate,gender);
-    INSERT INTO households VALUES ('home',NULL,NULL),('other',NULL,NULL);
+    INSERT INTO households VALUES ('home',NULL,NULL,NULL),('other',NULL,NULL,NULL);
     INSERT INTO members(user_id,household_id,role,label) VALUES ('me','home','partner','Jo'),('owner','home','owner','Sam'),('else','other','owner','Lee');
     INSERT INTO children VALUES ('baby','home','Mia','2026-01-02','Girl'),('another','other','Eva',NULL,NULL);
   `);
@@ -55,8 +55,7 @@ it("shows both household roles and saves the caregiver name independently", asyn
       .status,
   ).toBe(200);
   expect(await memberFor("me")).toMatchObject({
-    owner: "Sam",
-    partner: "Alex",
+    caregivers: [{ label: "Sam" }, { label: "Alex" }],
     label: "Alex",
     children: [{ name: "Mia" }],
   });
@@ -72,8 +71,7 @@ it("edits only the chosen household child and leaves both caregiver names intact
     400,
   );
   expect(await memberFor("owner")).toMatchObject({
-    owner: "Sam",
-    partner: "Jo",
+    caregivers: [{ label: "Sam" }, { label: "Jo" }],
     children: [{ name: "May", birthdate: "2026-01-02", gender: "Girl" }],
   });
   expect((await memberFor("else"))?.children[0]?.name).toBe("Eva");

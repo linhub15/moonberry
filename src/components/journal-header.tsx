@@ -48,11 +48,15 @@ export function JournalHeader({
                   </Menu.RadioItem>
                 ))}
               </Menu.RadioGroup>
-              <Menu.Separator />
-              <Menu.Item onClick={() => setSettings("add")}>
-                <Plus size={18} />
-                {settingsTitles.add}
-              </Menu.Item>
+              {(member.role === "owner" || member.role === "partner") && (
+                <>
+                  <Menu.Separator />
+                  <Menu.Item onClick={() => setSettings("add")}>
+                    <Plus size={18} />
+                    {settingsTitles.add}
+                  </Menu.Item>
+                </>
+              )}
             </Menu.Popup>
           </Menu.Positioner>
         </Menu.Portal>

@@ -43,6 +43,18 @@ it("keeps the existing child, membership and change cursor when upgrading", () =
       birthdate: null,
       gender: null,
     });
+    db.exec(
+      "INSERT INTO mcp_connections VALUES('conn','admin','original',1,100); UPDATE households SET invite_email='pending@example.com'",
+    );
+    migrate("0008_household_access");
+    expect(db.prepare("SELECT user_id,can_write FROM mcp_connections").get()).toEqual({
+      user_id: "admin",
+      can_write: 1,
+    });
+    expect(
+      db.prepare("SELECT invite_role FROM households WHERE invite_email IS NOT NULL").get()
+        ?.invite_role,
+    ).toBe("partner");
     expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
   } finally {
     db.close();
