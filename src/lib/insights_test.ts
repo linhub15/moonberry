@@ -18,7 +18,7 @@ function entry(kind: CareEvent["kind"], hours: number, fields: Partial<CareEvent
 }
 
 it("clips the oldest period at birth, without a day before birth or duplicate boundaries", () => {
-  const { last12, last24, periods } = insights(
+  const { last24, periods } = insights(
     [
       entry("diaper", 0, { diaperType: "mixed" }),
       entry("diaper", 12, { diaperType: "dirty" }),
@@ -32,26 +32,45 @@ it("clips the oldest period at birth, without a day before birth or duplicate bo
     ago(25),
   );
   expect(periods).toHaveLength(2);
-  expect(last12).toMatchObject({ pee: 1, poo: 2, diapers: 2 });
   expect(last24).toMatchObject({ pee: 2, poo: 2, diapers: 3, partial: false });
   expect(periods[1]).toMatchObject({ from: ago(25), to: ago(24), partial: true, diapers: 1 });
   expect(insights([], now, ago(24)).periods).toHaveLength(1);
   expect(insights([], now, -Infinity).periods).toHaveLength(7);
 });
 
+it("averages gaps between changes in the window, counting mixed diapers once", () => {
+  const events = [
+    entry("diaper", 4, { diaperType: "mixed" }),
+    entry("diaper", 1, { diaperType: "wet" }),
+    entry("diaper", 25, { diaperType: "dirty" }),
+    entry("diaper", 7, { deleted: true }),
+    entry("diaper", 6, { diaperType: "dry" }),
+  ];
+  expect(insights(events, now, -Infinity).snapshot.averageDiaperInterval).toBe(2.5 * hour);
+  expect(insights(events, now, ago(2)).snapshot.averageDiaperInterval).toBeNull();
+  expect(insights([], now, -Infinity).snapshot.averageDiaperInterval).toBeNull();
+});
+
 it("converts measured milk to mL before calculating the hourly average", () => {
-  const { last24, last12 } = insights(
+  const unmeasured = [
+    entry("food", 1, { foodType: "nursing" }),
+    entry("food", 2, { foodType: "solids" }),
+    entry("food", 3, { foodType: "bottle" }),
+  ];
+  expect(insights(unmeasured, now, -Infinity).last24).toMatchObject({
+    milkPerHour: null,
+    nursing: 1,
+    feeds: 3,
+  });
+  const { last24 } = insights(
     [
-      entry("food", 1, { foodType: "nursing" }),
-      entry("food", 2, { foodType: "solids" }),
-      entry("food", 3, { foodType: "bottle" }),
+      ...unmeasured,
       entry("food", 13, { foodType: "breast", amount: 30, unit: "mL" }),
       entry("food", 14, { foodType: "formula", amount: 2, unit: "fl oz" }),
     ],
     now,
     -Infinity,
   );
-  expect(last12).toMatchObject({ milkPerHour: null, nursing: 1, feeds: 3 });
   expect(last24.milkPerHour).toBeCloseTo((30 + 2 * 29.5735295625) / 24);
   expect(last24).toMatchObject({ feeds: 5, milk: 89, breast: 30, formula: 59 });
 });

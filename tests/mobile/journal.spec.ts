@@ -179,6 +179,9 @@ async function openJournal(
     }
   } else if (scenario) {
     const awake = scenario === "awake";
+    if (!awake) {
+      events.push({ ...diaper(305), kind: "sleep", diaperType: "", end: now - 304 * 60000 });
+    }
     events.push(
       {
         ...diaper(149),
@@ -397,7 +400,10 @@ for (const state of ["awake", "asleep"] as const) {
       page.locator(".snapshot.weight").getByText(/^[A-Z][a-z]{2} \d{1,2}$/),
     ).toBeVisible();
     await expect(cards.first()).toContainText("Sleep");
-    await expect(cards.first()).toContainText("5h 3m");
+    await expect(cards.first()).toContainText(awake ? "5h 3m" : "5h 4m");
+    await expect(cards.first()).toContainText(
+      awake ? "Woke 30m ago" : "Woke 5h 4m ago · Awake for 1m",
+    );
     await expect(page.locator(".today-tools .lucide-chevron-right")).toHaveCount(0);
     await expect(page.locator(".sleep-banner")).not.toContainText("24h");
     const action = page.getByRole("button", { name: awake ? "Fell asleep" : "Woke up" });
@@ -691,17 +697,17 @@ test("Timeline groups entries across midnight and pins the current day", async (
   journal.verify();
 });
 
-test("Home totals follow the selected timeframe without changing the 12h comparison or latest measurements", async ({
+test("Home totals follow the selected timeframe without changing the latest measurements", async ({
   page,
 }, testInfo) => {
   const journal = await openJournal(page, "month");
   const selector = page.getByRole("group", { name: "Summary timeframe" });
   const weight = await page.locator(".snapshot.weight").innerText();
   await expect(selector.getByRole("button", { pressed: true })).toHaveText("24H");
-  for (const [label, count, milk, sleep] of [
-    ["1W", 19, "120 mL", "1h 0m"],
-    ["1M", 20, "240 mL", "2h 0m"],
-    ["24H", 18, "No volume", "0m"],
+  for (const [label, count, milk, sleep, interval] of [
+    ["1W", 19, "120 mL", "1h 0m", "1h 59m"],
+    ["1M", 20, "240 mL", "2h 0m", "12h 37m"],
+    ["24H", 18, "No volume", "0m", "35m"],
   ] as const) {
     await selector.getByRole("button", { name: label }).tap();
     await expect(selector.getByRole("button", { pressed: true })).toHaveText(label);
@@ -711,7 +717,7 @@ test("Home totals follow the selected timeframe without changing the 12h compari
       `${count} pee · 0 poo`,
     );
     await expect(page.locator(".snapshot.diaper [data-testid=metric] small")).toHaveText(
-      "12h · 18 pee · 0 poo",
+      `Avg ${interval} apart`,
     );
     await expect(page.locator(".snapshot.height")).toContainText("53 cm");
     await expect(page.locator(".snapshot.weight")).toHaveText(weight, { useInnerText: true });

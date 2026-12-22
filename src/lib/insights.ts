@@ -35,6 +35,13 @@ export function insights(
     const limit = includeEnd ? to + 1 : to;
     const entries = logs.filter((e) => e.start >= from && e.start < limit);
     const totals = summarize(entries, from, limit);
+    let firstDiaper = Infinity;
+    let lastDiaper = -Infinity;
+    for (const entry of entries) {
+      if (entry.kind !== "diaper") continue;
+      firstDiaper = Math.min(firstDiaper, entry.start);
+      lastDiaper = Math.max(lastDiaper, entry.start);
+    }
     const measured = entries.map(measuredMilk).filter((v) => v !== null);
     const volume = measured.reduce((sum, v) => sum + v, 0);
     let sleep = 0,
@@ -59,6 +66,8 @@ export function insights(
     }
     return {
       ...totals,
+      averageDiaperInterval:
+        totals.diapers > 1 ? (lastDiaper - firstDiaper) / (totals.diapers - 1) : null,
       from,
       to,
       partial: to - from < span,
@@ -88,7 +97,7 @@ export function insights(
     }
   }
   const snapshot = days === 1 ? last24 : period(now, days * day);
-  return { last12: period(now, 12 * hour), last24, periods, calendarDays, snapshot };
+  return { last24, periods, calendarDays, snapshot };
 }
 
 export function feedChanges(events: CareEvent[]) {

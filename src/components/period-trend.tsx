@@ -162,7 +162,7 @@ export function PeriodTrend({
 }) {
   const [expanded, setExpanded] = useState(false);
   const [table, setTable] = useState(false);
-  const { last24, last12 } = stats;
+  const { last24 } = stats;
   const food = kind === "food";
   const sleep = kind === "sleep";
   const history = food || sleep ? stats.calendarDays : stats.periods;
@@ -288,7 +288,7 @@ export function PeriodTrend({
         </p>
       ) : (
         <p className="text-meta text-muted">
-          Last 12h · {diaperCounts(last12)}. Mixed diapers count in both.
+          Last 24h · {diaperCounts(last24)}. Mixed diapers count in both.
         </p>
       )}
       {sleep && toggleHistory}

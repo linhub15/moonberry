@@ -3,7 +3,7 @@ import { Sun } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { useJournalHistory } from "#/hooks/use-journal-history";
-import { duration, weightGrams, type Kind } from "#/lib/events";
+import { type SleepView, duration, weightGrams, type Kind } from "#/lib/events";
 import type { insights, Timeframe } from "#/lib/insights";
 import { snapshotWindows, homeLabels, diaperCounts, entryContent } from "#/lib/labels";
 import { journalClock } from "#/lib/time";
@@ -13,6 +13,17 @@ import { TimeframeSelector } from "./timeframe-selector";
 
 function lastLogged(ms: number) {
   return ms < 60000 ? "Just now" : `${duration(ms)} ago`;
+}
+
+function wakeDetail(sleep: SleepView | undefined, now: number, asleepSince?: number) {
+  if (!sleep) return "No wake-up yet";
+  if (sleep.end === null) return "Wake-up time unknown";
+  const elapsed = now - sleep.end;
+  const woke = elapsed < 60000 ? "Just woke up" : `Woke ${duration(elapsed)} ago`;
+  const estimate = sleep.estimated ? " (estimated)" : "";
+  if (asleepSince === undefined || asleepSince < sleep.end) return woke + estimate;
+  const awake = asleepSince - sleep.end;
+  return `${woke}${estimate} · Awake for ${awake < 60000 ? "<1m" : duration(awake)}`;
 }
 
 function Snapshot({
@@ -38,7 +49,7 @@ function Snapshot({
         <strong className="text-subheading font-label phone:text-mobile-label narrow:text-detail">
           {entryContent[kind].label}
         </strong>
-        <small>{detail}</small>
+        <small className="text-balance">{detail}</small>
       </span>
       <span
         data-testid="metric"
@@ -76,7 +87,7 @@ export function Dashboard({
   const { active, latestSleep, lastFood, lastDiaper, lastHeight, lastWeight, priorWeight } =
     history;
   const { local, time } = journalClock(zone);
-  const { snapshot, last12 } = stats;
+  const { snapshot } = stats;
   const latestWake = latestSleep?.end ?? null;
   const gain =
     lastWeight && priorWeight ? weightGrams(lastWeight) - weightGrams(priorWeight) : null;
@@ -133,7 +144,11 @@ export function Dashboard({
         <Snapshot
           kind="sleep"
           open={openTimeline}
-          detail={snapshot.wakes + " " + (snapshot.wakes === 1 ? "wake-up" : "wake-ups")}
+          detail={wakeDetail(
+            active ? history.sleeps.at(-2) : latestSleep,
+            now,
+            active?.event.start,
+          )}
         >
           <span>{duration(snapshot.sleep)}</span>
           {snapshot.longest > 0 && <small>Longest {duration(snapshot.longest)}</small>}
@@ -157,7 +172,9 @@ export function Dashboard({
           detail={lastDiaper ? lastLogged(now - lastDiaper.start) : homeLabels.noneLogged}
         >
           <span>{diaperCounts(snapshot)}</span>
-          <small>12h · {diaperCounts(last12)}</small>
+          {snapshot.averageDiaperInterval !== null && (
+            <small>Avg {duration(snapshot.averageDiaperInterval)} apart</small>
+          )}
         </Snapshot>
       </div>
       {(lastWeight || lastHeight) && (
