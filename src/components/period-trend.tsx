@@ -4,11 +4,29 @@ import { useMemo, useState, type UIEventHandler, type PointerEvent } from "react
 
 import { duration, type CareEvent, type SleepView } from "#/lib/events";
 import { insights } from "#/lib/insights";
-import { diaperCounts, entryContent, feedTypes, trendHeaders, trendLabels } from "#/lib/labels";
+import { diaperCounts, entryContent, trendHeaders, trendLabels } from "#/lib/labels";
 import { localDate } from "#/lib/time";
 
 type Stats = ReturnType<typeof insights>;
 const day = 86400000;
+
+function fitFeedingWeek(list: HTMLDivElement) {
+  const table = list.querySelector("table")!;
+  const resize = () => {
+    const lastDay = table.tBodies[7];
+    if (!lastDay) return;
+    const top = table.getBoundingClientRect().top;
+    list.style.maxHeight = Math.ceil(lastDay.getBoundingClientRect().bottom - top) + "px";
+    list.style.setProperty("--header-height", table.tHead!.offsetHeight + "px");
+  };
+  const observer = new ResizeObserver(resize);
+  observer.observe(table);
+  return () => {
+    observer.disconnect();
+    list.style.removeProperty("max-height");
+    list.style.removeProperty("--header-height");
+  };
+}
 
 function hasSleep(p: Stats["last24"]) {
   return p.sleep > 0 || p.wakes > 0 || p.ongoing;
@@ -243,7 +261,7 @@ export function PeriodTrend({
       className="trend-history"
       aria-expanded={expanded}
       onClick={() => {
-        setCount(7);
+        setCount(food && !expanded && hasMore ? 14 : 7);
         setExpanded(!expanded);
       }}
     >
@@ -285,7 +303,11 @@ export function PeriodTrend({
               {periods.some((p) => p.partial) ? " · * From birthdate" : ""}
             </p>
           )}
-          <div className={expanded ? "trend-days" : undefined} onScroll={loadOlder}>
+          <div
+            ref={food && expanded ? fitFeedingWeek : undefined}
+            className={expanded ? (food ? "trend-days feeding-week" : "trend-days") : undefined}
+            onScroll={loadOlder}
+          >
             <table>
               <thead>
                 <tr>
@@ -302,7 +324,7 @@ export function PeriodTrend({
                   <tr>
                     <th scope="row">
                       {rowLabel(p, i)}
-                      {p.partial ? "*" : ""}
+                      {p.partial && !food ? "*" : ""}
                     </th>
                     {food ? (
                       <>
@@ -356,21 +378,13 @@ export function PeriodTrend({
           </div>
         </>
       )}
-      {food ? (
-        <p className="text-meta text-muted">
-          {periods.some((p) => p.partial) && "* From birthdate. "}
-          Feed to wake excludes pending wakes. ~ includes estimated wakes. Hourly averages use
-          elapsed hours in each period. {trendLabels.lastDay} · {feedTypes.breast} {last24.breast}{" "}
-          mL · {feedTypes.formula} {last24.formula} mL
-          {last24.unspecified > 0 && ` · Other milk ${last24.unspecified} mL`} · {feedTypes.nursing}{" "}
-          {last24.nursing}
-        </p>
-      ) : sleep ? (
+      {sleep && (
         <p className="text-meta text-muted">
           {periods.some((p, i) => p.partial && (table || i > 0)) && "* From birthdate. "}
           {periods.some((p) => p.incomplete > 0) && "Unknown wake-ups excluded."}
         </p>
-      ) : (
+      )}
+      {kind === "diaper" && (
         <p className="text-meta text-muted">
           Last 24h · {diaperCounts(last24)}. Mixed diapers count in both.
         </p>

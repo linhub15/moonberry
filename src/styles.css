@@ -708,6 +708,18 @@
     z-index: 1;
     background: var(--color-surface);
   }
+  .feeding-week {
+    max-height: none;
+  }
+  .feeding-week table {
+    margin: 0;
+  }
+  .feeding-week tbody:first-of-type {
+    position: sticky;
+    top: var(--header-height);
+    z-index: 1;
+    background: var(--color-surface);
+  }
   .sleep-chart .trend-days {
     max-height: min(48dvh, 330px);
   }

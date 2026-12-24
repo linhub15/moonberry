@@ -747,16 +747,8 @@ for (const day of ["2026-01-01", "2026-01-02"]) {
   });
 }
 
-test("Food trends show calendar days and the editor's feeding labels", async ({
-  page,
-}, testInfo) => {
+test("Food trends show daily averages without footer text", async ({ page }, testInfo) => {
   const journal = await openJournal(page, "awake");
-  await page.getByRole("button", { name: "Add entry", exact: true }).tap();
-  await page.getByRole("dialog").getByRole("button", { name: "Food" }).tap();
-  const choices = page.getByRole("group", { name: "Feeding type" });
-  const breast = await choices.getByRole("button", { name: "Breast milk" }).innerText();
-  const formula = await choices.getByRole("button", { name: "Formula" }).innerText();
-  await page.getByRole("button", { name: "Close" }).tap();
   await page.locator(".snapshot.food").tap();
   const trend = page.locator(".trend");
   await expect(trend.getByRole("rowheader")).toHaveText(["Last 24h", "Today", "Yesterday"]);
@@ -764,7 +756,11 @@ test("Food trends show calendar days and the editor's feeding labels", async ({
   await expect(trend).toContainText("Avg feed to next wake · 1h 59m");
   await expect(page.getByText("1h 59m until next wake", { exact: false })).toBeVisible();
   await trend.screenshot({ path: testInfo.outputPath("feeding.png") });
-  await expect(trend).toContainText(`${breast} 90 mL · ${formula} 0 mL`);
+  await expect(trend.locator(":scope > p")).toHaveCount(0);
+  await trend.getByRole("button", { name: "Show 4 days" }).tap();
+  const week = trend.locator(".feeding-week");
+  await expect(week.getByRole("rowheader")).toHaveCount(5);
+  expect(await week.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
   journal.verify();
 });
 
@@ -955,27 +951,45 @@ test("viewer can browse without write controls", async ({ page }) => {
 });
 
 for (const kind of ["sleep", "food", "diaper"]) {
-  test(kind + " history scrolls past a week and collapses from the footer", async ({ page }) => {
-    const now = new Date("2026-12-16T12:00:00Z");
-    await page.clock.setFixedTime(now);
-    await openJournal(page, "milk", now.getTime());
-    await page.locator(".snapshot." + kind).tap();
-    const toggle = page.locator(".trend > .trend-history:last-child");
-    await toggle.tap();
-    const list = page.locator(".trend-days");
-    if (kind === "sleep") {
-      const strip = list.locator(".sleep-period").nth(1).locator(".sleep-strip");
-      const box = (await strip.boundingBox())!;
-      await page.mouse.move(box.x + box.width * 0.4, box.y + 3);
-      await page.mouse.down();
-      await expect(page.locator(".cursor-time")).toHaveText(/9:3[0-6] AM/);
-      await page.mouse.up();
-      await expect(page.locator(".cursor-time")).toHaveCount(0);
-    }
-    if (kind === "food") await expect(list).toContainText("Avg feed to next wake");
-    await list.evaluate((el) => (el.scrollTop = el.scrollHeight));
-    await expect(list).toContainText("Dec 3");
-    await toggle.tap();
-    await expect(list).toHaveCount(0);
-  });
+  test(
+    kind + " history scrolls past a week and collapses from the footer",
+    async ({ page }, testInfo) => {
+      const now = new Date("2026-12-16T12:00:00Z");
+      await page.clock.setFixedTime(now);
+      await openJournal(page, "milk", now.getTime());
+      await page.locator(".snapshot." + kind).tap();
+      const toggle = page.locator(".trend > .trend-history:last-child");
+      await toggle.tap();
+      const list = page.locator(".trend-days");
+      if (kind === "sleep") {
+        const strip = list.locator(".sleep-period").nth(1).locator(".sleep-strip");
+        const box = (await strip.boundingBox())!;
+        await page.mouse.move(box.x + box.width * 0.4, box.y + 3);
+        await page.mouse.down();
+        await expect(page.locator(".cursor-time")).toHaveText(/9:3[0-6] AM/);
+        await page.mouse.up();
+        await expect(page.locator(".cursor-time")).toHaveCount(0);
+      }
+      if (kind === "food") {
+        await expect(list).toContainText("Avg feed to next wake");
+        const visibleDays = () =>
+          list.evaluate((el) => {
+            const rows = Array.from(el.querySelectorAll("tbody"));
+            const top = rows.shift()!.getBoundingClientRect().bottom;
+            const bottom = el.getBoundingClientRect().bottom;
+            return rows.filter(
+              (row) =>
+                row.getBoundingClientRect().top >= top - 1 &&
+                row.getBoundingClientRect().bottom <= bottom + 1,
+            ).length;
+          });
+        await expect.poll(visibleDays).toBe(7);
+        await page.locator(".trend").screenshot({ path: testInfo.outputPath("feeding-week.png") });
+      }
+      await list.evaluate((el) => (el.scrollTop = el.scrollHeight));
+      await expect(list).toContainText(kind === "food" ? "Nov 26" : "Dec 3");
+      await toggle.tap();
+      await expect(list).toHaveCount(0);
+    },
+  );
 }
