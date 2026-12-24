@@ -4,7 +4,7 @@ import { memo, useMemo, useState } from "react";
 
 import { detail, duration, previousIntervals, type CareEvent, type SleepView } from "#/lib/events";
 import { feedSessions } from "#/lib/feed-sessions";
-import { feedChanges } from "#/lib/insights";
+import { feedChanges, type insights } from "#/lib/insights";
 import { bottleLabel, entryContent, editorLabels, timelineLabels } from "#/lib/labels";
 import type { Pending } from "#/lib/local-store";
 import { journalClock, localDay } from "#/lib/time";
@@ -17,6 +17,7 @@ export const TimelineEntries = memo(function TimelineEntries({
   history,
   limit,
   sleepMap,
+  feedGaps,
   pending: pendingEntries,
   zone,
   onEdit,
@@ -28,6 +29,7 @@ export const TimelineEntries = memo(function TimelineEntries({
   entries: CareEvent[];
   history: CareEvent[];
   limit: number;
+  feedGaps: ReturnType<typeof insights>["feedGaps"];
   sleepMap: ReadonlyMap<string, SleepView>;
   pending: Pending[];
   zone: string;
@@ -78,6 +80,7 @@ export const TimelineEntries = memo(function TimelineEntries({
     const joined = prior && sessions.get(prior.id) === sessions.get(e.id);
     const s = sleepMap.get(e.id);
     const interval = intervals.get(e.id);
+    const gap = feedGaps.get(e.id);
     const delta = changes.get(e.id);
     const pending = pendingById.get(e.id);
     const start = local(e.start);
@@ -109,6 +112,7 @@ export const TimelineEntries = memo(function TimelineEntries({
     const summary = [
       s?.end != null && `Woke ${time(s.end)}${s.estimated ? " · estimated" : ""}`,
       e.kind === "food" && e.fedAsleep && editorLabels.fedAsleep,
+      gap && `${gap.estimated ? "~" : ""}${duration(gap.duration)} until next wake`,
       pending && timelineLabels.pending,
     ]
       .filter(Boolean)

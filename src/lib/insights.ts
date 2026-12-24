@@ -30,6 +30,22 @@ export function insights(
     (e) => !e.deleted && (e.kind === "food" || e.kind === "diaper") && e.start >= cutoff,
   );
 
+  const wakesByTime = sleeps
+    .flatMap((s) =>
+      s.end !== null && s.end <= now ? [{ time: s.end, estimated: s.estimated }] : [],
+    )
+    .sort((a, b) => a.time - b.time);
+  const feedGaps = new Map<string, { duration: number; estimated: boolean }>();
+  let next = 0;
+  for (const feed of history
+    .filter((e) => !e.deleted && e.kind === "food")
+    .sort((a, b) => a.start - b.start)) {
+    while (next < wakesByTime.length && wakesByTime[next]!.time <= feed.start) next++;
+    const wake = wakesByTime[next];
+    if (wake)
+      feedGaps.set(feed.id, { duration: wake.time - feed.start, estimated: wake.estimated });
+  }
+
   function period(to: number, span: number, includeEnd = to === now) {
     const from = Math.min(to, Math.max(birth, to - span));
     const limit = includeEnd ? to + 1 : to;
@@ -42,6 +58,7 @@ export function insights(
       firstDiaper = Math.min(firstDiaper, entry.start);
       lastDiaper = Math.max(lastDiaper, entry.start);
     }
+    const gaps = entries.flatMap((e) => feedGaps.get(e.id) ?? []);
     const measured = entries.map(measuredMilk).filter((v) => v !== null);
     const volume = measured.reduce((sum, v) => sum + v, 0);
     let sleep = 0,
@@ -66,6 +83,10 @@ export function insights(
     }
     return {
       ...totals,
+      averageFeedToWake: gaps.length
+        ? gaps.reduce((sum, gap) => sum + gap.duration, 0) / gaps.length
+        : null,
+      estimatedFeedToWake: gaps.some((gap) => gap.estimated),
       averageDiaperInterval:
         totals.diapers > 1 ? (lastDiaper - firstDiaper) / (totals.diapers - 1) : null,
       from,
@@ -97,7 +118,7 @@ export function insights(
     }
   }
   const snapshot = days === 1 ? last24 : period(now, days * day);
-  return { last24, periods, calendarDays, snapshot };
+  return { last24, periods, calendarDays, snapshot, feedGaps };
 }
 
 export function feedChanges(events: CareEvent[]) {

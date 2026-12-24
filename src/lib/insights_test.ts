@@ -210,3 +210,35 @@ it("splits overnight sleep at local midnight and counts the wake only today", ()
   expect(calendarDays[0]).toMatchObject({ sleep: 5 * hour, wakes: 1 });
   expect(calendarDays[1]).toMatchObject({ sleep: hour, wakes: 0 });
 });
+
+it("averages feeds by feed day through their next later wake, even across midnight", () => {
+  const stats = insights(
+    [
+      entry("food", 15),
+      entry("food", 14, { fedAsleep: true }),
+      entry("food", 14.5, { deleted: true }),
+      entry("sleep", 14, { end: ago(12) }),
+      entry("food", 12),
+      entry("sleep", 11),
+      entry("food", 9),
+      entry("sleep", 8, { end: ago(-1) }),
+    ],
+    now,
+    -Infinity,
+    1,
+    7,
+    "UTC",
+  );
+  expect(stats.calendarDays[1]).toMatchObject({
+    averageFeedToWake: 2.5 * hour,
+    estimatedFeedToWake: false,
+  });
+  expect(stats.calendarDays[0]).toMatchObject({
+    averageFeedToWake: 3 * hour,
+    estimatedFeedToWake: true,
+  });
+  expect(stats.last24.averageFeedToWake).toBe((8 * hour) / 3);
+  expect(
+    insights([entry("food", 2), entry("sleep", 1)], now, -Infinity).last24.averageFeedToWake,
+  ).toBeNull();
+});

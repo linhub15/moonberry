@@ -508,7 +508,15 @@ function ChildJournal({
               <WeightTrend zone={zone} entries={filtered.slice().reverse()} />
             )}
             {!extraFilters && (kind === "food" || kind === "diaper" || kind === "sleep") && (
-              <PeriodTrend key={kind} kind={kind} stats={stats} sleeps={sleeps} zone={zone} />
+              <PeriodTrend
+                events={events}
+                birth={birth}
+                key={kind}
+                kind={kind}
+                stats={stats}
+                sleeps={sleeps}
+                zone={zone}
+              />
             )}
             {!extraFilters && ["weight", "food", "diaper", "sleep"].includes(kind) && guide}
             <section className="card timeline min-w-0 self-start">
@@ -525,6 +533,7 @@ function ChildJournal({
                 </div>
               ) : (
                 <TimelineEntries
+                  feedGaps={stats.feedGaps}
                   today={local(now).format("YYYY-MM-DD")}
                   entries={filtered}
                   limit={limit}

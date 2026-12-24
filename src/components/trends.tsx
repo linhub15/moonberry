@@ -279,7 +279,7 @@ function Chart({
   const active = cursor !== null;
   const first = periods[0]!;
   const { from, to, items } = first;
-  const index = daily ? (cursor ?? count - 1) : 0;
+  const index = daily ? Math.min(count - 1, Math.floor(cursor ?? count - 1)) : 0;
   const current = periods[index]!;
   const width = 100 / count;
   const position = (t: number) => (100 * (t - from)) / (to - from);
@@ -299,13 +299,24 @@ function Chart({
       ).sort((a, b) => a - b),
     [items, from, to],
   );
-  const time = daily ? from : Math.min(to, Math.max(from, cursor ?? to));
-  const x = daily ? (index + 0.5) * width : position(time);
+  const x = daily
+    ? (cursor ?? index + 0.5) * width
+    : position(Math.min(to, Math.max(from, cursor ?? to)));
+  const dayPosition = (x * days.length) / 100;
+  const dayIndex = Math.min(days.length - 1, Math.floor(dayPosition));
+  const day = days[dayIndex]!;
+  const time = daily
+    ? Math.min(day.to - 1, day.from + (dayPosition - dayIndex) * (day.to - day.from))
+    : Math.min(to, Math.max(from, cursor ?? to));
   const phase = items.find(
     (m) =>
       m.end !== undefined && m.start <= time && (m.end > time || (time === now && m.end === now)),
   );
-  const hits = items.filter((m) => m.start === time && m.end === undefined);
+  const nearby = !daily
+    ? points.reduce((best, t) => (Math.abs(t - time) < Math.abs(best - time) ? t : best))
+    : time;
+  const eventTime = Math.abs(nearby - time) <= 10 * 60000 ? nearby : time;
+  const hits = items.filter((m) => m.start === eventTime && m.end === undefined);
   const context = phase
     ? (phase.lanes.includes("Awake") ? "Awake ~" : "Asleep ") + duration(time - phase.start)
     : "";
@@ -323,30 +334,7 @@ function Chart({
   function locate(e: PointerEvent<HTMLDivElement>) {
     const rect = e.currentTarget.getBoundingClientRect();
     const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
-    if (daily) return Math.min(count - 1, Math.floor(ratio * count));
-    const target = from + ratio * (to - from);
-    const hovered = Array.from(
-      e.currentTarget.parentElement!.querySelectorAll<HTMLElement>(".trend-lane"),
-    ).find((lane) => {
-      const bounds = lane.getBoundingClientRect();
-      return e.clientY >= bounds.top && e.clientY <= bounds.bottom;
-    });
-    const row = hovered?.dataset.lane as Lane | undefined;
-    const near = items.filter(
-      (m) =>
-        (row
-          ? m.lanes.includes(row) && m.milk === undefined
-          : m.milk !== undefined || m.measurement !== undefined) &&
-        m.end === undefined &&
-        (Math.abs(m.start - target) * rect.width) / (to - from) < 14,
-    );
-    const candidates = near.length ? near.map((m) => m.start) : points;
-    const closest = candidates.reduce((best, t) =>
-      Math.abs(target - t) < Math.abs(target - best) ? t : best,
-    );
-    return near.length || (Math.abs(closest - target) * rect.width) / (to - from) < 4
-      ? closest
-      : Math.round(target);
+    return daily ? ratio * count : Math.round(from + ratio * (to - from));
   }
   function clear() {
     pin(null);
@@ -411,7 +399,7 @@ function Chart({
               className="grid size-touch place-items-center"
               aria-label={size === 1 ? "Previous day" : "Previous period"}
               disabled={!index}
-              onClick={() => pin(index - 1)}
+              onClick={() => pin(index - 0.5)}
             >
               <ChevronLeft size={18} />
             </Button>
@@ -419,7 +407,7 @@ function Chart({
               className="grid size-touch place-items-center"
               aria-label={size === 1 ? "Next day" : "Next period"}
               disabled={index === count - 1}
-              onClick={() => pin(index + 1)}
+              onClick={() => pin(index + 1.5)}
             >
               <ChevronRight size={18} />
             </Button>
@@ -437,7 +425,7 @@ function Chart({
       </div>
       <p className="trend-caption">{caption()}</p>
       <div className="trend-plot">
-        <div className="trend-axis">
+        <div className="trend-axis" style={{ visibility: active ? "hidden" : "visible" }}>
           {ticks.map((t) => (
             <span key={t}>{daily ? date(t) : clock(t)}</span>
           ))}
@@ -448,7 +436,7 @@ function Chart({
             grouped={grouped}
             periods={periods}
             days={days}
-            cursor={daily ? cursor : active ? time : null}
+            cursor={active ? (daily ? index : eventTime) : null}
           />
           {rows.map((row) => (
             <div className="trend-lane" key={row} data-lane={row} style={{ color: laneColor(row) }}>
@@ -511,7 +499,23 @@ function Chart({
             onPointerCancel={() => preview(null)}
             onContextMenu={(e) => e.preventDefault()}
           >
-            {active && <span className="trend-cursor" style={{ left: x + "%" }} />}
+            {active && (
+              <>
+                <span className="trend-cursor" style={{ left: x + "%" }} />
+                <span
+                  className="cursor-time"
+                  style={{
+                    left:
+                      size > 1
+                        ? `clamp(68px, ${x}%, 100% - 68px)`
+                        : `clamp(36px, ${x}%, 100% - 36px)`,
+                  }}
+                >
+                  {size > 1 && date(time) + " · "}
+                  {clock(time)}
+                </span>
+              </>
+            )}
             <input
               type="range"
               aria-label={size > 1 ? "Selected period" : daily ? "Selected day" : "Selected time"}
@@ -524,7 +528,7 @@ function Chart({
               }}
               onChange={(e) => {
                 preview(null);
-                pin(daily ? e.target.valueAsNumber : points[e.target.valueAsNumber]!);
+                pin(daily ? e.target.valueAsNumber + 0.5 : points[e.target.valueAsNumber]!);
               }}
             />
           </div>

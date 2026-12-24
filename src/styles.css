@@ -698,7 +698,39 @@
   .sleep-key {
     @apply gap-tight;
   }
-  .sleep-history {
+  .trend-days {
+    overflow-y: auto;
+    max-height: min(44dvh, 210px);
+  }
+  .trend-days thead {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--color-surface);
+  }
+  .sleep-chart .trend-days {
+    max-height: min(48dvh, 330px);
+  }
+  .sleep-guide {
+    @apply pointer-events-none absolute inset-x-inline inset-y-0;
+  }
+  .sleep-guide .trend-cursor::before,
+  .sleep-guide .trend-cursor::after {
+    display: none;
+  }
+  .cursor-time {
+    @apply absolute rounded-chip px-inline py-tight text-caption font-control;
+    top: 0;
+    transform: translate(-50%, -100%);
+    background: var(--color-ink);
+    color: var(--color-surface);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .sleep-guide .cursor-time {
+    top: 100%;
+  }
+  .trend-history {
     @apply flex min-h-touch w-full items-center justify-center gap-tight text-meta font-control text-accent;
     margin-block: var(--spacing-compact) -8px;
     border-top: 1px solid var(--color-line);
@@ -717,6 +749,9 @@
     margin-inline: -8px;
   }
   .sleep-period {
+    touch-action: pan-y;
+    user-select: none;
+    -webkit-touch-callout: none;
     @apply relative block min-h-touch w-full rounded-chip p-inline text-meta;
     font-variant-numeric: tabular-nums;
   }
@@ -803,9 +838,7 @@
   .volume-track span {
     left: 0;
   }
-  .trend .text-button {
-    margin: -8px 0;
-  }
+
   .trend > svg {
     width: 100%;
     max-width: 700px;

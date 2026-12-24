@@ -761,6 +761,8 @@ test("Food trends show calendar days and the editor's feeding labels", async ({
   const trend = page.locator(".trend");
   await expect(trend.getByRole("rowheader")).toHaveText(["Last 24h", "Today", "Yesterday"]);
   await expect(trend).not.toContainText("periods ending");
+  await expect(trend).toContainText("Avg feed to next wake · 1h 59m");
+  await expect(page.getByText("1h 59m until next wake", { exact: false })).toBeVisible();
   await trend.screenshot({ path: testInfo.outputPath("feeding.png") });
   await expect(trend).toContainText(`${breast} 90 mL · ${formula} 0 mL`);
   journal.verify();
@@ -851,6 +853,10 @@ test("dragging across the sleep chart previews and pins a day", async ({ page },
   ];
   await client.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: touch(1) });
   await expect(slider).toHaveValue("1");
+  await client.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: touch(1.25) });
+  const line = (await page.locator(".trend-cursor").boundingBox())!;
+  expect(Math.abs(line.x - touch(1.25)[0]!.x)).toBeLessThan(1);
+  await expect(page.locator(".cursor-time")).toHaveText(/^(5:59|6:00) PM$/);
   await client.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: touch(4) });
   await expect(slider).toHaveValue("4");
   await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
@@ -947,3 +953,29 @@ test("viewer can browse without write controls", async ({ page }) => {
   await page.locator(".snapshot.diaper").tap();
   await expect(page.locator(".event-open").first()).toBeDisabled();
 });
+
+for (const kind of ["sleep", "food", "diaper"]) {
+  test(kind + " history scrolls past a week and collapses from the footer", async ({ page }) => {
+    const now = new Date("2026-12-16T12:00:00Z");
+    await page.clock.setFixedTime(now);
+    await openJournal(page, "milk", now.getTime());
+    await page.locator(".snapshot." + kind).tap();
+    const toggle = page.locator(".trend > .trend-history:last-child");
+    await toggle.tap();
+    const list = page.locator(".trend-days");
+    if (kind === "sleep") {
+      const strip = list.locator(".sleep-period").nth(1).locator(".sleep-strip");
+      const box = (await strip.boundingBox())!;
+      await page.mouse.move(box.x + box.width * 0.4, box.y + 3);
+      await page.mouse.down();
+      await expect(page.locator(".cursor-time")).toHaveText(/9:3[0-6] AM/);
+      await page.mouse.up();
+      await expect(page.locator(".cursor-time")).toHaveCount(0);
+    }
+    if (kind === "food") await expect(list).toContainText("Avg feed to next wake");
+    await list.evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await expect(list).toContainText("Dec 3");
+    await toggle.tap();
+    await expect(list).toHaveCount(0);
+  });
+}
