@@ -1,6 +1,7 @@
 import { Button } from "@base-ui/react/button";
 import { Input } from "@base-ui/react/input";
-import { CalendarDays, Clock3 } from "lucide-react";
+import { ArrowLeft, CalendarDays, Clock3 } from "lucide-react";
+import moment from "moment-timezone";
 import { useRef, useState, type SubmitEvent } from "react";
 import { flushSync } from "react-dom";
 
@@ -14,7 +15,7 @@ import {
   nursingSides,
 } from "#/lib/events";
 import { diaperTypes, editorLabels, entryContent, feedTypes } from "#/lib/labels";
-import { instant, journalClock, localDay } from "#/lib/time";
+import { instant, journalClock } from "#/lib/time";
 
 import { Dropdown, Sheet, dropdownOptions } from "./controls";
 import { EntryIcon } from "./entry-icon";
@@ -413,95 +414,98 @@ function TimePicker({
   zone: string;
 }) {
   const input = useRef<HTMLInputElement>(null);
-  const dateInput = useRef<HTMLInputElement>(null);
-  const [showDate, setShowDate] = useState(false);
-  const [expanded, setExpanded] = useState(value !== "now" && value.custom !== undefined);
-  const { local } = journalClock(zone);
-  const at = value === "now" ? now : value.at;
-  const [day = "", clock = ""] = wallTime(value, now, zone).split("T");
-  const date = localDay(day, zone);
-  const today = local(now);
-  const display = date.isSame(today, "day")
-    ? "[Today]"
-    : date.isSame(today, "year")
-      ? "MMM D"
-      : "MMM D, YYYY";
+  const customButton = useRef<HTMLButtonElement>(null);
+  const [mode, setMode] = useState<"presets" | "time" | "date">("presets");
+  const wall = wallTime(value, now, zone);
+  const [day, clock] = wall.split("T");
+  const date = moment.utc(wall);
+  const today = journalClock(zone).local(now);
+  const dateLabel =
+    day === today.format("YYYY-MM-DD")
+      ? "Today"
+      : date.format(date.year() === today.year() ? "MMM D" : "MMM D, YYYY");
+  const timeLabel = date.format("h:mm A");
+  const editingTime = mode === "time";
+  function openField(next: "date" | "time") {
+    flushSync(() => setMode(next));
+    showField(input.current);
+  }
   return (
     <div role="group" aria-label={label} className="grid gap-inline text-detail font-control">
       <div className="flex items-center justify-between gap-inline">
         <span>{label}</span>
-        {!expanded && (
+        {mode === "presets" && (
           <span className="text-right font-body">
-            {date.format(display)}, {local(at).format("h:mm A")}
+            {dateLabel}, {timeLabel}
           </span>
         )}
       </div>
-      <div className="choices grid-cols-5">
-        {[0, 5, 10, 15].map((minutes) => (
+      {mode === "presets" ? (
+        <div className="choices grid-cols-5">
+          {[0, 5, 10, 15].map((minutes) => (
+            <Button
+              key={minutes}
+              type="button"
+              className="px-0"
+              aria-label={minutes ? `${minutes} minutes ago` : "Now"}
+              aria-pressed={value === "now" ? minutes === 0 : value.minutes === minutes}
+              onClick={() =>
+                change(minutes ? { at: Date.now() - minutes * 60000, minutes } : "now")
+              }
+            >
+              {minutes ? `-${minutes}m` : "Now"}
+            </Button>
+          ))}
           <Button
-            key={minutes}
+            ref={customButton}
             type="button"
-            className="px-0"
-            aria-label={minutes ? `${minutes} minutes ago` : "Now"}
-            aria-pressed={value === "now" ? minutes === 0 : value.minutes === minutes}
+            aria-label="Custom time"
+            aria-pressed={value !== "now" && value.custom !== undefined}
+            onClick={() => openField("time")}
+          >
+            <Clock3 className="mx-auto" size={18} />
+          </Button>
+        </div>
+      ) : (
+        <div className="flex items-center gap-inline">
+          <Button
+            type="button"
+            aria-label="Back to presets"
+            className="grid size-touch shrink-0 place-items-center rounded-control bg-accent-soft text-accent"
             onClick={() => {
-              setExpanded(false);
-              setShowDate(false);
-              change(minutes ? { at: Date.now() - minutes * 60000, minutes } : "now");
+              flushSync(() => setMode("presets"));
+              customButton.current?.focus();
             }}
           >
-            {minutes ? `-${minutes}m` : "Now"}
+            <ArrowLeft size={18} />
           </Button>
-        ))}
-        <Button
-          type="button"
-          aria-label="Custom time"
-          aria-expanded={expanded}
-          aria-pressed={value !== "now" && value.custom !== undefined}
-          onClick={() => {
-            flushSync(() => setExpanded(true));
-            showField(input.current);
-          }}
-        >
-          <Clock3 className="mx-auto" size={18} />
-        </Button>
-      </div>
-      {expanded && (
-        <div className="grid grid-cols-2 gap-inline">
           <Input
+            key={mode}
             ref={input}
-            type="time"
-            aria-label={label}
-            name={name}
+            type={mode}
+            aria-label={editingTime ? label : "Change date"}
+            name={editingTime ? name : name + "-date"}
+            className="h-11.5 flex-1 px-inline"
             required
-            defaultValue={clock}
-            onChange={(e) => change({ at, custom: day + "T" + e.target.value })}
+            defaultValue={editingTime ? clock : day}
+            onChange={(e) => {
+              const next = e.target.value;
+              if (next)
+                change({
+                  at: value === "now" ? now : value.at,
+                  custom: editingTime ? day + "T" + next : next + "T" + clock,
+                });
+            }}
           />
-          {showDate ? (
-            <Input
-              ref={dateInput}
-              type="date"
-              aria-label="Change date"
-              name={name + "-date"}
-              className="px-1"
-              required
-              defaultValue={day}
-              onChange={(e) => change({ at, custom: e.target.value + "T" + clock })}
-            />
-          ) : (
-            <Button
-              type="button"
-              className="flex min-h-touch items-center justify-center gap-inline rounded-control text-accent"
-              aria-label={`Change date, ${date.format(display)}`}
-              onClick={() => {
-                flushSync(() => setShowDate(true));
-                showField(dateInput.current);
-              }}
-            >
-              <CalendarDays size={16} />
-              {date.format(display)}
-            </Button>
-          )}
+          <Button
+            type="button"
+            className="flex min-h-touch items-center justify-center gap-1 rounded-control px-1 text-accent"
+            aria-label={editingTime ? `Change date, ${dateLabel}` : `Change time, ${timeLabel}`}
+            onClick={() => openField(editingTime ? "date" : "time")}
+          >
+            {editingTime ? <CalendarDays size={16} /> : <Clock3 size={16} />}
+            {editingTime ? dateLabel : timeLabel}
+          </Button>
         </div>
       )}
     </div>

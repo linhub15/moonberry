@@ -355,13 +355,24 @@ test("custom time replaces a preset", async ({ page }, testInfo) => {
   const journal = await openJournal(page, "awake", now);
   await page.getByRole("button", { name: "Fell asleep" }).tap();
   const sheet = page.getByRole("dialog");
+  const below = sheet.getByRole("checkbox", { name: "Include wake-up time" });
+  const before = await below.boundingBox();
   await sheet.getByRole("button", { name: "5 minutes ago", exact: true }).tap();
   await sheet.getByRole("button", { name: "Custom time" }).tap();
   await page.keyboard.press("Escape");
   await expect(sheet.locator('input[type="date"]')).toHaveCount(0);
   await expect(sheet.getByRole("button", { name: "Change date, Today" })).toBeVisible();
   await sheet.locator('input[type="time"]').fill("11:50");
+  await expect(sheet.getByRole("button", { name: "Now" })).toHaveCount(0);
+  expect(await below.boundingBox()).toEqual(before);
   await page.screenshot({ path: testInfo.outputPath("time.png") });
+  await sheet.getByRole("button", { name: "Back to presets" }).tap();
+  await expect(sheet.getByText("Today, 11:50 AM")).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Custom time" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(await below.boundingBox()).toEqual(before);
   await sheet.getByRole("button", { name: "Save entry" }).tap();
   await expect.poll(journal.edited).toMatchObject({ start: Date.parse("2026-12-16T11:50:00Z") });
   journal.verify();
@@ -380,6 +391,9 @@ test("changing to yesterday preserves the chosen time", async ({ page }, testInf
   await page.keyboard.press("Escape");
   await sheet.locator('input[type="date"]').fill("2026-12-15");
   await page.screenshot({ path: testInfo.outputPath("date.png") });
+  await sheet.getByRole("button", { name: "Change time, 11:50 PM" }).tap();
+  await page.keyboard.press("Escape");
+  await expect(sheet.getByRole("button", { name: "Change date, Dec 15" })).toBeVisible();
   await sheet.getByRole("button", { name: "Save entry" }).tap();
   await expect.poll(journal.edited).toMatchObject({ start: Date.parse("2026-12-15T23:50:00Z") });
   journal.verify();
