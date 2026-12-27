@@ -206,7 +206,7 @@ function ChildJournal({
   const [limit, setLimit] = useState(30);
   const author = member.label;
   const baby = child.name;
-  const [editor, setEditor] = useState<CareEvent | null>(null);
+  const [editor, setEditor] = useState<{ event: CareEvent; wakeNow?: boolean } | null>(null);
   const [settings, setSettings] = useState<SettingsPage | null>(null);
   const {
     available: canInstall,
@@ -312,7 +312,7 @@ function ChildJournal({
       setNotice("Add your caregiver name first so we can credit your entries.");
       return;
     }
-    setEditor(fresh(k, author, zone));
+    setEditor({ event: fresh(k, author, zone) });
   }
   async function save(event: CareEvent) {
     const normalized = validateDraft(event);
@@ -451,8 +451,7 @@ function ChildJournal({
               !writable
                 ? undefined
                 : () => {
-                    if (history.active)
-                      setEditor({ ...history.active.event, end: Date.now(), endTimezone: zone });
+                    if (history.active) setEditor({ event: history.active.event, wakeNow: true });
                     else create("sleep");
                   }
             }
@@ -544,7 +543,7 @@ function ChildJournal({
                   onLink={(event) =>
                     void journal.save(event).catch((error: Error) => setNotice(error.message))
                   }
-                  onEdit={writable ? setEditor : undefined}
+                  onEdit={writable ? (event) => setEditor({ event }) : undefined}
                   onTag={selectTag}
                   onDiscard={journal.discard}
                 />
@@ -634,10 +633,14 @@ function ChildJournal({
           zone={zone}
           birthdate={child.birthdate}
           baby={baby}
-          event={editor}
+          event={editor.event}
+          now={now}
+          wakeNow={editor.wakeNow}
           saving={journal.syncing}
           inferredEnd={
-            sleepMap.get(editor.id)?.estimated ? sleepMap.get(editor.id)?.end : undefined
+            sleepMap.get(editor.event.id)?.estimated
+              ? sleepMap.get(editor.event.id)?.end
+              : undefined
           }
           onClose={() => setEditor(null)}
           onSave={save}

@@ -1,6 +1,8 @@
 import { Button } from "@base-ui/react/button";
 import { Input } from "@base-ui/react/input";
-import { useState, type SubmitEvent } from "react";
+import { CalendarDays, Clock3 } from "lucide-react";
+import { useRef, useState, type SubmitEvent } from "react";
+import { flushSync } from "react-dom";
 
 import { birthTag } from "#/lib/age-guide";
 import {
@@ -11,9 +13,8 @@ import {
   weightUnits,
   nursingSides,
 } from "#/lib/events";
-import { formText } from "#/lib/form-text";
 import { diaperTypes, editorLabels, entryContent, feedTypes } from "#/lib/labels";
-import { instant, journalClock } from "#/lib/time";
+import { instant, journalClock, localDay } from "#/lib/time";
 
 import { Dropdown, Sheet, dropdownOptions } from "./controls";
 import { EntryIcon } from "./entry-icon";
@@ -25,6 +26,8 @@ export function EntryEditor({
   event,
   saving,
   inferredEnd,
+  now,
+  wakeNow,
   onClose,
   onSave,
 }: {
@@ -33,6 +36,8 @@ export function EntryEditor({
   baby: string;
   event: CareEvent;
   saving: boolean;
+  now: number;
+  wakeNow?: boolean;
   inferredEnd?: number | null;
   onClose: () => void;
   onSave: (e: CareEvent) => Promise<void>;
@@ -42,8 +47,18 @@ export function EntryEditor({
   const [draft, setDraft] = useState(event);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [entryDay, setEntryDay] = useState(() => dateInput(event.start).slice(0, 10));
-  const [ended, setEnded] = useState(event.end !== null);
+  const [startTime, setStartTime] = useState<EntryTime>(
+    event.revision ? { at: event.start } : "now",
+  );
+  const [endTime, setEndTime] = useState<EntryTime>(
+    event.end !== null
+      ? { at: event.end }
+      : inferredEnd != null && !wakeNow
+        ? { at: inferredEnd }
+        : "now",
+  );
+  const [ended, setEnded] = useState(wakeNow || event.end !== null);
+  const entryDay = wallTime(startTime, now, zone).slice(0, 10);
   const change = <K extends keyof CareEvent>(key: K, value: CareEvent[K]) =>
     setDraft((d) => ({ ...d, [key]: value }));
   async function submit(e: SubmitEvent<HTMLFormElement>) {
@@ -51,16 +66,9 @@ export function EntryEditor({
     setBusy(true);
     setError("");
     try {
-      const fields = new FormData(e.currentTarget);
-      const enteredStart = formText(fields.get("start"));
-      const enteredEnd = formText(fields.get("end"));
-      const start =
-        enteredStart === dateInput(draft.start) ? draft.start : instant(enteredStart, zone);
-      const end = ended
-        ? draft.end !== null && enteredEnd === dateInput(draft.end)
-          ? draft.end
-          : instant(enteredEnd, zone)
-        : null;
+      const savedAt = Date.now();
+      const start = resolveTime(startTime, savedAt, zone);
+      const end = ended ? resolveTime(endTime, savedAt, zone) : null;
       await onSave({
         ...draft,
         start,
@@ -79,7 +87,7 @@ export function EntryEditor({
               t &&
               (event.kind !== "weight" ||
                 t !== birthTag ||
-                enteredStart.slice(0, 10) === birthdate),
+                dateInput(start).slice(0, 10) === birthdate),
           ),
       });
     } catch (err) {
@@ -116,16 +124,14 @@ export function EntryEditor({
         {baby} · {zone}
       </p>
       <form id="journal-entry" className="entry-form" onSubmit={(event) => void submit(event)}>
-        <label>
-          {event.kind === "sleep" ? editorLabels.startSleep : editorLabels.start}
-          <Input
-            type="datetime-local"
-            name="start"
-            onChange={(e) => setEntryDay(e.target.value.slice(0, 10))}
-            required
-            defaultValue={dateInput(draft.start)}
-          />
-        </label>
+        <TimePicker
+          label={event.kind === "sleep" ? editorLabels.startSleep : editorLabels.start}
+          name="start"
+          value={startTime}
+          change={setStartTime}
+          now={now}
+          zone={zone}
+        />
         {event.kind === "food" && (
           <>
             <div className="choices" role="group" aria-label={editorLabels.feedingType}>
@@ -222,27 +228,18 @@ export function EntryEditor({
         {(event.kind === "sleep" || event.kind === "food" || event.kind === "activity") && (
           <>
             <label className="checkbox">
-              <Input
-                type="checkbox"
-                checked={ended}
-                onChange={(e) => {
-                  setEnded(e.target.checked);
-                  if (e.target.checked && draft.end === null)
-                    change("end", Math.max(draft.start, inferredEnd ?? Date.now()));
-                }}
-              />
+              <Input type="checkbox" checked={ended} onChange={(e) => setEnded(e.target.checked)} />
               {event.kind === "sleep" ? editorLabels.includeWake : editorLabels.includeEnd}
             </label>
             {ended && (
-              <label>
-                {event.kind === "sleep" ? editorLabels.endSleep : editorLabels.end}
-                <Input
-                  type="datetime-local"
-                  name="end"
-                  required
-                  defaultValue={dateInput(draft.end ?? draft.start)}
-                />
-              </label>
+              <TimePicker
+                label={event.kind === "sleep" ? editorLabels.endSleep : editorLabels.end}
+                name="end"
+                value={endTime}
+                change={setEndTime}
+                now={now}
+                zone={zone}
+              />
             )}
             {inferredEnd && !ended && (
               <p className="estimate">
@@ -372,6 +369,141 @@ function Measurement({
           items={dropdownOptions(weight ? weightUnits : milkUnits)}
         />
       </label>
+    </div>
+  );
+}
+
+type EntryTime = "now" | { at: number; minutes?: number; custom?: string };
+
+function wallTime(value: EntryTime, now: number, zone: string) {
+  const { dateInput } = journalClock(zone);
+  return value === "now" ? dateInput(now) : (value.custom ?? dateInput(value.at));
+}
+
+function resolveTime(value: EntryTime, now: number, zone: string) {
+  if (value === "now") return now;
+  if (value.custom === undefined || value.custom === journalClock(zone).dateInput(value.at))
+    return value.at;
+  return instant(value.custom, zone);
+}
+
+function showField(field: HTMLInputElement | null) {
+  if (!field) return;
+  try {
+    if (field.showPicker) field.showPicker();
+    else field.focus();
+  } catch {
+    field.focus();
+  }
+}
+
+function TimePicker({
+  label,
+  name,
+  value,
+  change,
+  now,
+  zone,
+}: {
+  label: string;
+  name: "start" | "end";
+  value: EntryTime;
+  change: (value: EntryTime) => void;
+  now: number;
+  zone: string;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const dateInput = useRef<HTMLInputElement>(null);
+  const [showDate, setShowDate] = useState(false);
+  const [expanded, setExpanded] = useState(value !== "now" && value.custom !== undefined);
+  const { local } = journalClock(zone);
+  const at = value === "now" ? now : value.at;
+  const [day = "", clock = ""] = wallTime(value, now, zone).split("T");
+  const date = localDay(day, zone);
+  const today = local(now);
+  const display = date.isSame(today, "day")
+    ? "[Today]"
+    : date.isSame(today, "year")
+      ? "MMM D"
+      : "MMM D, YYYY";
+  return (
+    <div role="group" aria-label={label} className="grid gap-inline text-detail font-control">
+      <div className="flex items-center justify-between gap-inline">
+        <span>{label}</span>
+        {!expanded && (
+          <span className="text-right font-body">
+            {date.format(display)}, {local(at).format("h:mm A")}
+          </span>
+        )}
+      </div>
+      <div className="choices grid-cols-5">
+        {[0, 5, 10, 15].map((minutes) => (
+          <Button
+            key={minutes}
+            type="button"
+            className="px-0"
+            aria-label={minutes ? `${minutes} minutes ago` : "Now"}
+            aria-pressed={value === "now" ? minutes === 0 : value.minutes === minutes}
+            onClick={() => {
+              setExpanded(false);
+              setShowDate(false);
+              change(minutes ? { at: Date.now() - minutes * 60000, minutes } : "now");
+            }}
+          >
+            {minutes ? `-${minutes}m` : "Now"}
+          </Button>
+        ))}
+        <Button
+          type="button"
+          aria-label="Custom time"
+          aria-expanded={expanded}
+          aria-pressed={value !== "now" && value.custom !== undefined}
+          onClick={() => {
+            flushSync(() => setExpanded(true));
+            showField(input.current);
+          }}
+        >
+          <Clock3 className="mx-auto" size={18} />
+        </Button>
+      </div>
+      {expanded && (
+        <div className="grid grid-cols-2 gap-inline">
+          <Input
+            ref={input}
+            type="time"
+            aria-label={label}
+            name={name}
+            required
+            defaultValue={clock}
+            onChange={(e) => change({ at, custom: day + "T" + e.target.value })}
+          />
+          {showDate ? (
+            <Input
+              ref={dateInput}
+              type="date"
+              aria-label="Change date"
+              name={name + "-date"}
+              className="px-1"
+              required
+              defaultValue={day}
+              onChange={(e) => change({ at, custom: e.target.value + "T" + clock })}
+            />
+          ) : (
+            <Button
+              type="button"
+              className="flex min-h-touch items-center justify-center gap-inline rounded-control text-accent"
+              aria-label={`Change date, ${date.format(display)}`}
+              onClick={() => {
+                flushSync(() => setShowDate(true));
+                showField(dateInput.current);
+              }}
+            >
+              <CalendarDays size={16} />
+              {date.format(display)}
+            </Button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

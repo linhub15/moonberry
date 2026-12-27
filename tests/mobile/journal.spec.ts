@@ -330,6 +330,61 @@ test("height appears on Home after saving and opens its timeline", async ({ page
   journal.verify();
 });
 
+test("sleep presets cross midnight and Now uses save time", async ({ page }, testInfo) => {
+  const now = Date.parse("2026-12-16T00:03:43Z");
+  await page.clock.setFixedTime(now);
+  const journal = await openJournal(page, "awake", now);
+  await page.getByRole("button", { name: "Fell asleep" }).tap();
+  const sheet = page.getByRole("dialog");
+  const start = sheet.getByRole("group", { name: "Fell asleep at" });
+  await expect(start.getByRole("button", { name: "Now" })).toHaveAttribute("aria-pressed", "true");
+  await start.getByRole("button", { name: "10 minutes ago" }).tap();
+  await expect(start).toContainText("Dec 15, 11:53 PM");
+  await sheet.getByRole("checkbox", { name: "Include wake-up time" }).tap();
+  expect(await sheet.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath("picker.png") });
+  await page.clock.setFixedTime(now + 120000);
+  await sheet.getByRole("button", { name: "Save entry" }).tap();
+  await expect.poll(journal.edited).toMatchObject({ start: now - 600000, end: now + 120000 });
+  journal.verify();
+});
+
+test("custom time replaces a preset", async ({ page }, testInfo) => {
+  const now = Date.parse("2026-12-16T12:03:43Z");
+  await page.clock.setFixedTime(now);
+  const journal = await openJournal(page, "awake", now);
+  await page.getByRole("button", { name: "Fell asleep" }).tap();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("button", { name: "5 minutes ago", exact: true }).tap();
+  await sheet.getByRole("button", { name: "Custom time" }).tap();
+  await page.keyboard.press("Escape");
+  await expect(sheet.locator('input[type="date"]')).toHaveCount(0);
+  await expect(sheet.getByRole("button", { name: "Change date, Today" })).toBeVisible();
+  await sheet.locator('input[type="time"]').fill("11:50");
+  await page.screenshot({ path: testInfo.outputPath("time.png") });
+  await sheet.getByRole("button", { name: "Save entry" }).tap();
+  await expect.poll(journal.edited).toMatchObject({ start: Date.parse("2026-12-16T11:50:00Z") });
+  journal.verify();
+});
+
+test("changing to yesterday preserves the chosen time", async ({ page }, testInfo) => {
+  const now = Date.parse("2026-12-16T01:03:43Z");
+  await page.clock.setFixedTime(now);
+  const journal = await openJournal(page, undefined, now);
+  await page.getByRole("button", { name: "Fell asleep" }).tap();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("button", { name: "Custom time" }).tap();
+  await page.keyboard.press("Escape");
+  await sheet.locator('input[type="time"]').fill("23:50");
+  await sheet.getByRole("button", { name: "Change date, Today" }).tap();
+  await page.keyboard.press("Escape");
+  await sheet.locator('input[type="date"]').fill("2026-12-15");
+  await page.screenshot({ path: testInfo.outputPath("date.png") });
+  await sheet.getByRole("button", { name: "Save entry" }).tap();
+  await expect.poll(journal.edited).toMatchObject({ start: Date.parse("2026-12-15T23:50:00Z") });
+  journal.verify();
+});
+
 test("long forms keep Close and Save visible while the body scrolls", async ({ page }) => {
   const journal = await openJournal(page);
   await page.getByRole("button", { name: "Add entry", exact: true }).tap();
@@ -374,7 +429,12 @@ test("changing time zone changes the editor clock without moving a saved entry",
   })
     .format(journal.latest.start)
     .replace(" ", "T");
-  await expect(sheet.locator('input[name="start"]')).toHaveValue(expected);
+  await sheet.getByRole("button", { name: "Custom time" }).tap();
+  await page.keyboard.press("Escape");
+  await expect(sheet.locator('input[name="start"]')).toHaveValue(expected.slice(11));
+  await sheet.getByRole("button", { name: /Change date/ }).tap();
+  await page.keyboard.press("Escape");
+  await expect(sheet.locator('input[type="date"]')).toHaveValue(expected.slice(0, 10));
   await sheet.getByRole("button", { name: "Save entry" }).tap();
   await expect
     .poll(journal.edited)
@@ -415,7 +475,7 @@ for (const state of ["awake", "asleep"] as const) {
     await action.tap();
     const editor = page.getByRole("dialog");
     await expect(editor.getByText("Fell asleep at")).toBeVisible();
-    await expect(editor.locator("input[name=end]")).toHaveCount(awake ? 0 : 1);
+    await expect(editor.getByRole("group", { name: "Woke up at" })).toHaveCount(awake ? 0 : 1);
     await editor.getByRole("button", { name: "Close" }).tap();
     await cards.first().tap();
     await expect(page.getByRole("heading", { name: "Sleep trends" })).toBeVisible();
