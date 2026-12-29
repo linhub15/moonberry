@@ -205,6 +205,21 @@ it("groups measured portions across diapers up to 30 minutes apart and 60 minute
   expect(pattern(trendPeriods(marks, now, zone, 1), true).value).toBe("33 mL");
 });
 
+it("groups nursing with milk without counting it as measured volume", () => {
+  const nursing = portion(10, { foodType: "nursing", amount: null });
+  const breast = portion(20, { foodType: "breast" });
+  const mixed = trendMarks([portion(0), nursing, breast], [], now, true);
+  expect(mixed).toMatchObject([{ milk: 40, label: "Feed session · 40 mL + nursing · 3 portions" }]);
+  const only = trendMarks(
+    [nursing, portion(20, { foodType: "nursing", amount: null })],
+    [],
+    now,
+    true,
+  );
+  expect(only).toHaveLength(1);
+  expect(only[0]?.milk).toBeUndefined();
+});
+
 it("respects explicit joins and splits only for consecutive portions without intervening sleep", () => {
   const first = portion(0);
   const next = portion(40, {

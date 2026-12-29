@@ -279,6 +279,38 @@
   .event-time {
     @apply font-control text-ink;
   }
+  .feed-session {
+    --branch-color: light-dark(var(--color-food), var(--color-food-tint));
+  }
+  .feed-session > .event-row:has(:where([aria-expanded="true"]))::before,
+  .feed-portions .event-row::before {
+    content: "";
+    position: absolute;
+    left: calc(var(--row-inset) + 13px);
+    top: 0;
+    bottom: 0;
+    border-left: 2px dotted var(--branch-color);
+  }
+  .feed-session > .event-row::before {
+    top: calc(50% + 14px);
+  }
+  .feed-portions .event-row:last-child::before {
+    bottom: auto;
+    height: 22px;
+  }
+  .portion-branch {
+    height: 12px;
+    align-self: start;
+    margin-left: 14px;
+    width: 26px;
+    border-bottom: 2px dotted var(--branch-color);
+  }
+  .feed-portions .event-open strong {
+    @apply text-detail font-label;
+  }
+  .feed-portions .event-time {
+    @apply font-body text-muted;
+  }
   .event-open::after {
     content: "";
     position: absolute;

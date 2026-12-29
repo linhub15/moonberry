@@ -6,7 +6,7 @@ import {
   type CareEvent,
   type SleepView,
 } from "./events";
-import { feedSessions } from "./feed-sessions";
+import { feedSessionLabel, feedSessions } from "./feed-sessions";
 import { localDate } from "./time";
 
 const lanes = ["Sleep", "Awake", "Food", "Pee", "Poo", "Dry", "Weight", "Height"] as const;
@@ -68,7 +68,7 @@ export function trendMarks(live: CareEvent[], sleeps: SleepView[], now: number, 
         milk: session?.milk ?? measuredMilk(e) ?? undefined,
         label:
           session && session.portions.length > 1
-            ? `Feed session · ${Math.round(session.milk)} mL · ${session.portions.length} portions`
+            ? `${feedSessionLabel(session)} · ${session.portions.length} portions`
             : detail(e) +
               (e.amount === null ? "" : " · " + e.amount + " " + e.unit) +
               (e.fedAsleep ? " · Asleep" : ""),

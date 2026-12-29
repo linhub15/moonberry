@@ -3,7 +3,7 @@ import { ChevronDown } from "lucide-react";
 import { memo, useMemo, useState } from "react";
 
 import { detail, duration, previousIntervals, type CareEvent, type SleepView } from "#/lib/events";
-import { feedSessions } from "#/lib/feed-sessions";
+import { feedSessionLabel, feedSessions } from "#/lib/feed-sessions";
 import { feedChanges, type insights } from "#/lib/insights";
 import { bottleLabel, entryContent, editorLabels, timelineLabels } from "#/lib/labels";
 import type { Pending } from "#/lib/local-store";
@@ -62,13 +62,14 @@ export const TimelineEntries = memo(function TimelineEntries({
       session.portions.length > 1 &&
       session.portions.every((p) => ids.has(p.id) && !pendingById.has(p.id))
     ) {
-      for (const p of session.portions) groups.set(p.id, session.portions);
+      const newestFirst = [...session.portions].reverse();
+      for (const p of newestFirst) groups.set(p.id, newestFirst);
     }
   }
   const days = new Map<string, CareEvent[]>();
   for (const entry of visible) {
-    const groupStart = groups.get(entry.id)?.[0];
-    if (groupStart && entry.id !== groupStart.id) continue;
+    const latest = groups.get(entry.id)?.[0];
+    if (latest && entry.id !== latest.id) continue;
     const day = local(entry.start).format("YYYY-MM-DD");
     const group = days.get(day);
     if (group) group.push(entry);
@@ -119,9 +120,13 @@ export const TimelineEntries = memo(function TimelineEntries({
       .join(" · ");
     return (
       <article className="event-row relative grid items-center" key={e.id}>
-        <span className={`category-icon justify-self-center ${e.kind}`}>
-          <EntryIcon kind={e.kind} size={17} />
-        </span>
+        {groups.has(e.id) ? (
+          <span className="portion-branch" aria-hidden="true" />
+        ) : (
+          <span className={`category-icon justify-self-center ${e.kind}`}>
+            <EntryIcon kind={e.kind} size={17} />
+          </span>
+        )}
         <Button
           className="event-open text-left text-body"
           disabled={!onEdit}
@@ -196,9 +201,9 @@ export const TimelineEntries = memo(function TimelineEntries({
     const portions = groups.get(e.id);
     if (!portions) return renderEntry(e);
     const open = expanded === e.id;
-    const last = portions.at(-1)!;
+    const session = sessions.get(e.id)!;
     return (
-      <div key={e.id}>
+      <div key={e.id} className="feed-session">
         <div className="event-row relative grid items-center">
           <span className="category-icon food justify-self-center">
             <EntryIcon kind="food" size={17} />
@@ -208,15 +213,19 @@ export const TimelineEntries = memo(function TimelineEntries({
             aria-expanded={open}
             onClick={() => setExpanded(open ? null : e.id)}
           >
-            <strong>Feed session · {Math.round(sessions.get(e.id)!.milk)} mL</strong>
+            <strong>{feedSessionLabel(session)}</strong>
             <span className="flex items-center gap-compact text-detail text-muted">
-              {portions.length} portions · {duration(last.start - e.start)}{" "}
+              {portions.length} portions · {duration(e.start - session.first.start)}{" "}
               <ChevronDown size={16} className={open ? "rotate-180" : ""} />
             </span>
           </Button>
           <time className="event-time whitespace-nowrap">{time(e.start)}</time>
         </div>
-        {open && <div className="pl-stack">{portions.map(renderEntry)}</div>}
+        {open && (
+          <div className="feed-portions" role="group" aria-label="Feed portions">
+            {portions.map(renderEntry)}
+          </div>
+        )}
       </div>
     );
   }

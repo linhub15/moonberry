@@ -3,8 +3,14 @@ import { measuredMilk, type CareEvent, type SleepView } from "./events";
 type FeedSession = {
   first: CareEvent;
   portions: CareEvent[];
-  milk: number;
+  milk?: number;
 };
+
+export function feedSessionLabel(session: FeedSession) {
+  const nursing = session.portions.some((p) => p.foodType === "nursing");
+  if (session.milk === undefined) return "Feed session · Nursing";
+  return `Feed session · ${Math.round(session.milk)} mL${nursing ? " + nursing" : ""}`;
+}
 
 const minute = 60_000;
 
@@ -14,7 +20,13 @@ export function feedSessions(events: CareEvent[], sleeps: ReadonlyMap<string, Sl
   let session: FeedSession | undefined;
   let asleepUntil = -Infinity;
   const ordered = events
-    .filter((e) => !e.deleted && (e.kind === "sleep" || measuredMilk(e) !== null))
+    .filter(
+      (e) =>
+        !e.deleted &&
+        (e.kind === "sleep" ||
+          measuredMilk(e) !== null ||
+          (e.kind === "food" && e.foodType === "nursing")),
+    )
     .sort(
       (a, b) =>
         a.start - b.start ||
@@ -40,9 +52,10 @@ export function feedSessions(events: CareEvent[], sleeps: ReadonlyMap<string, Sl
       event.start - session.first.start <= 60 * minute;
     const join =
       event.feedLink && event.feedLink.previousId === last?.id ? event.feedLink.join : automatic;
-    if (!session || !join) session = { first: event, portions: [], milk: 0 };
+    if (!session || !join) session = { first: event, portions: [] };
     session.portions.push(event);
-    session.milk += measuredMilk(event)!;
+    const milk = measuredMilk(event);
+    if (milk !== null) session.milk = (session.milk ?? 0) + milk;
     sessions.set(event.id, session);
   }
   return { sessions, previous };

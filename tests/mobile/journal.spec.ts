@@ -6,7 +6,7 @@ import type { CareEvent } from "../../src/lib/events";
 
 async function openJournal(
   page: Page,
-  scenario?: "sessions" | "milk" | "awake" | "asleep" | "month" | "week" | "weight",
+  scenario?: "mixed" | "sessions" | "milk" | "awake" | "asleep" | "month" | "week" | "weight",
   now = Date.now(),
   role = "owner",
 ) {
@@ -56,7 +56,7 @@ async function openJournal(
   if (!latest || !oldest) throw new Error("Expected sample entries");
   oldest.notes = "";
   oldest.title = "Changed after a long walk around the neighbourhood";
-  if (scenario === "sessions") {
+  if (scenario === "sessions" || scenario === "mixed") {
     events.length = 0;
     for (const [ago, amount] of [
       [25, 40],
@@ -65,13 +65,16 @@ async function openJournal(
       events.push({
         ...diaper(ago),
         kind: "food",
-        foodType: "formula",
+        foodType: scenario === "mixed" && ago === 25 ? "breast" : "formula",
         amount,
         unit: "mL",
         notes: "",
       });
     }
     events.push(diaper(15));
+    if (scenario === "mixed") {
+      events.push({ ...diaper(12), kind: "food", foodType: "nursing", notes: "" });
+    }
   } else if (scenario === "milk") {
     events.length = 0;
     for (let i = 0; i < 7; i++) {
@@ -984,12 +987,29 @@ test("measured milk follows sleep timing and mixed changes appear in both dot ro
   await page.screenshot({ path: testInfo.outputPath("milk-period.png"), animations: "disabled" });
 });
 
+test("mixed feed portions appear newest first under one session", async ({ page }, testInfo) => {
+  await openJournal(page, "mixed");
+  await page.getByRole("button", { name: "Timeline", exact: true }).tap();
+  await page.getByRole("button", { name: /Feed session · 60 mL \+ nursing/ }).tap();
+  const portions = page.getByRole("group", { name: "Feed portions" });
+  await expect(portions.locator(".event-open")).toHaveText([
+    /Formula · 20 mL/,
+    /Nursing/,
+    /Breast milk · 40 mL/,
+  ]);
+  await page.screenshot({ path: testInfo.outputPath("mixed.png"), fullPage: true });
+});
+
 test("milk sessions expand, split, regroup and switch to individual trends", async ({ page }) => {
   const journal = await openJournal(page, "sessions");
   await page.getByRole("button", { name: "Timeline", exact: true }).tap();
   const session = page.getByRole("button", { name: /Feed session · 60 mL/ });
+  await expect(page.locator(".timeline .event-open").first()).toContainText("Feed session");
   await session.tap();
-  await expect(page.getByRole("button", { name: /Edit Formula · 40 mL/ })).toBeVisible();
+  const portions = page.getByRole("group", { name: "Feed portions" });
+  await expect(portions.locator(".event-open")).toHaveText([/Formula · 20 mL/, /Formula · 40 mL/]);
+  await expect(portions.locator(".category-icon")).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath("feed-session.png") });
   await page.getByRole("button", { name: "Split session here" }).tap();
   await expect(session).toHaveCount(0);
   expect(journal.edited()?.feedLink?.join).toBe(false);

@@ -373,7 +373,10 @@ export function validateDraft(value: unknown): EventDraft {
     throw new Error("Select a diaper type.");
   const link = v.feedLink;
   let feedLink: CareEvent["feedLink"];
-  if (measured && amount !== null && link !== undefined) {
+  if (
+    link !== undefined &&
+    ((measured && amount !== null) || (v.kind === "food" && foodType === "nursing"))
+  ) {
     if (
       !link ||
       typeof link !== "object" ||
