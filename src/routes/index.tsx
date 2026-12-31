@@ -18,6 +18,7 @@ import { CategoryTabs, EntryIcon } from "#/components/entry-icon";
 import { FamilySettings, type Member, type SettingsPage } from "#/components/family";
 import { FilterSheet } from "#/components/filter-sheet";
 import { JournalHeader } from "#/components/journal-header";
+import { Milestones } from "#/components/milestones";
 import { PeriodTrend } from "#/components/period-trend";
 import { TimelineEntries } from "#/components/timeline-entries";
 import { Trends } from "#/components/trends";
@@ -28,6 +29,7 @@ import { useJournalHistory, useJournalSummary } from "#/hooks/use-journal-histor
 import { useOnline } from "#/hooks/use-online";
 import { useTimeline, emptyFilters, type TimelineFilters } from "#/hooks/use-timeline";
 import { authClient } from "#/lib/auth_client";
+import { ageUnits } from "#/lib/child";
 import { type CareEvent, type Kind, csv, validateDraft, overlappingSleep } from "#/lib/events";
 import type { Timeframe } from "#/lib/insights";
 import { clearJournalCache } from "#/lib/journal-cache";
@@ -260,9 +262,21 @@ function ChildJournal({
   );
   const { last24 } = stats;
   const writable = member.role !== "viewer";
+  const childAge = ageUnits(child.birthdate, local(now).format("YYYY-MM-DD"));
   const guide = (age || member.role === "owner" || member.role === "partner") && (
     <AgeGuide
       age={age}
+      milestones={
+        !timeline &&
+        childAge && (
+          <Milestones
+            months={childAge.months}
+            events={journal.events}
+            create={() => fresh("note", author, zone)}
+            save={writable ? save : undefined}
+          />
+        )
+      }
       edit={() => setSettings({ childId: child.id })}
       partial={last24.partial}
       topics={timeline ? topics.filter((t) => t.kind === kind) : topics}

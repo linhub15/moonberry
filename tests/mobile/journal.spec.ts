@@ -1087,3 +1087,51 @@ for (const kind of ["sleep", "food", "diaper"]) {
     },
   );
 }
+
+test("milestones share one journal note across checks", async ({ page }, testInfo) => {
+  const journal = await openJournal(page);
+  await page.getByRole("button", { name: /Age guide/ }).tap();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("button", { name: "Milestones" }).tap();
+  const skill = sheet.getByRole("checkbox", { name: "Looks at your face" });
+  await skill.check();
+  await expect(sheet.getByText("1 of 11 seen")).toBeVisible();
+  const id = journal.edited()?.id;
+  expect(journal.edited()).toMatchObject({ kind: "note", tags: ["milestone"], revision: 1 });
+  await page.screenshot({ path: testInfo.outputPath("milestones.png") });
+  await sheet.getByRole("button", { name: "12 months" }).tap();
+  await expect(sheet.getByText("0 of 10 seen")).toBeVisible();
+  await sheet.getByRole("button", { name: "2 months", exact: true }).tap();
+  await expect(skill).toBeChecked();
+  await skill.uncheck();
+  await expect(sheet.getByText("0 of 11 seen")).toBeVisible();
+  expect(journal.edited()).toMatchObject({ id, deleted: true, revision: 2 });
+  await skill.check();
+  await expect(sheet.getByText("1 of 11 seen")).toBeVisible();
+  expect(journal.edited()).toMatchObject({ id, deleted: false, revision: 3 });
+  journal.verify();
+});
+
+test("viewers can browse milestones without changing them", async ({ page }) => {
+  const journal = await openJournal(page, undefined, Date.now(), "viewer");
+  await page.getByRole("button", { name: /Age guide/ }).tap();
+  await page.getByRole("button", { name: "Milestones" }).tap();
+  await expect(page.getByRole("checkbox").first()).toBeDisabled();
+  journal.verify();
+});
+
+test("a failed milestone save restores the checkbox", async ({ page }) => {
+  const journal = await openJournal(page);
+  await page.route("**/api/events*", (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({ status: 409, json: { error: "Please try again." } })
+      : route.fallback(),
+  );
+  await page.getByRole("button", { name: /Age guide/ }).tap();
+  await page.getByRole("button", { name: "Milestones" }).tap();
+  const skill = page.getByRole("checkbox").first();
+  await skill.tap();
+  await expect(page.getByRole("dialog").getByRole("alert")).toHaveText("Please try again.");
+  await expect(skill).not.toBeChecked();
+  journal.verify();
+});
